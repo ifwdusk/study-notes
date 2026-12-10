@@ -2,7 +2,21 @@
 
 A note-taking and study app for Windows (C#, WinForms, .NET Framework 4.8).
 
-**[Download Study Notes](downloads/)**: the .exe or a .zip of any version. Every version offers to update itself to the latest one.
+**[Download Study Notes](downloads/)**: the .exe or a .zip of any stable or beta version. Stable copies update to new stable releases; beta copies update to new betas.
+
+## Make it yours
+The Theme button on the toolbar (next to Highlight) is a quick picker for theme, accent colour,
+highlighter and note text size. For everything else, use its More options button or
+View > Customize appearance (Ctrl+,), which previews every change live:
+- 9 themes: Paper, Sepia, Ocean, Blossom, Graphite, Midnight, Forest, Dusk, Contrast
+  (Ctrl+D switches between your light and dark theme)
+- accent colour (10 presets or any custom colour) and highlighter colour
+- interface font, note font and note text size
+- reading width, spacing, toolbar style (icons and text, icons, text) and corner style
+- each subject gets a colour; right-click a subject > Colour to change it
+
+Notes are always saved in one fixed format (light colours, Segoe UI) and only
+translated to your theme and font on screen, so changing the look never changes a note.
 
 ## Build
 With the .NET SDK:
@@ -23,14 +37,18 @@ On startup the app checks the latest GitHub release of this repo. If its tag
 notes as "What's New" and offers to download and install the attached .exe.
 Help > Check for updates does the same on demand.
 
-To publish a new version:
-1. Bump AssemblyVersion and AssemblyFileVersion in src/Program.cs.
-2. Build, then create a release whose tag is the version, with StudyNotes.exe attached.
+### Beta channel
+Betas are GitHub pre-releases tagged like `v1.2-beta.1`. A beta copy of the app (its
+AssemblyInformationalVersion in src/Program.cs ends in `-beta.N`) checks only betas and
+offers newer betas; stable copies check only the latest stable release and never see betas.
+The download page lists both, in separate Stable and Beta sections.
 
-publish.ps1 does all of this, and also adds the .exe and a .zip to downloads/v1.2/
-and updates the download page:
+### Publishing
+publish.ps1 sets the version, builds, adds the .exe and a .zip to downloads/ (betas go in
+downloads/beta/), updates the download page, commits, pushes and creates the release:
 
-    powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -NotesFile notes.md
+    powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -NotesFile notes.md          # stable
+    powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -Beta 2 -NotesFile notes.md  # beta
 
 ## Code layout
 - src/Program.cs: startup, single-instance check, version number
@@ -41,9 +59,16 @@ and updates the download page:
 - src/StudyForms.cs: Review and Quiz windows
 - src/ExtraForms.cs: Self-test and Stats windows
 - src/Dialogs.cs: small dialogs
-- src/Theme.cs: light/dark theme
+- src/Theme.cs: themes, colours, fonts, icons and the rounded/flat drawing
+- src/Appearance.cs: the Customize appearance window
 - src/PdfExport.cs: PDF export
 - build.ps1: Windows build without the .NET SDK
 - publish.ps1: publish a new version (release + downloads folder)
 - downloads/: the .exe and .zip of every version, for direct download
 - build.sh: the Linux/Mono build used originally (not needed on Windows)
+
+## Testing without touching your notes
+Set STUDYNOTES_DATA to a folder before starting the app and it keeps its data there
+instead of in %AppData%\StudyNotes:
+
+    $env:STUDYNOTES_DATA = "$env:TEMP\sn-test"; .\bin\Release\net48\StudyNotes.exe

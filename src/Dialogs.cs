@@ -18,7 +18,7 @@ namespace StudyNotes
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(14);
@@ -109,11 +109,11 @@ namespace StudyNotes
             Theme.Dpi(this);
             Text = title;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             Size = new Size(620, 560);
             MinimizeBox = false;
             ShowInTaskbar = false;
-            var box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Text = text, Font = new Font("Segoe UI", 10.5f) };
+            var box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Text = text, Font = Theme.UiFont(10.5f) };
             var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
             pad.Controls.Add(box);
             var close = Theme.MakeButton("Close", true, 90); close.DialogResult = DialogResult.OK;

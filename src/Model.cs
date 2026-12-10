@@ -33,6 +33,7 @@ namespace StudyNotes
         [DataMember] public string Id = Guid.NewGuid().ToString("N");
         [DataMember] public string Name = "New subject";
         [DataMember] public string ExamDate; // yyyy-MM-dd or null
+        [DataMember] public string Color;    // #RRGGBB or null for an automatic colour
         [DataMember] public List<Note> Notes = new List<Note>();
 
         public int? DaysToExam()
@@ -92,6 +93,40 @@ namespace StudyNotes
         [DataMember] public bool Maximized;
         [DataMember] public string LastNoteId;
         [DataMember] public string SkippedVersion;
+
+        // Appearance. Older data files don't have these, and deserializing skips
+        // initializers, so every "empty" value means the default.
+        [DataMember] public string ThemeName;      // a Theme.Palettes name
+        [DataMember] public string LastLightTheme, LastDarkTheme;
+        [DataMember] public string AccentHex;      // null = the theme's own accent
+        [DataMember] public string Highlight;      // Theme.HighlightNames, null = Yellow
+        [DataMember] public string UiFont;         // null = Segoe UI
+        [DataMember] public string EditorFont;     // null = Segoe UI
+        [DataMember] public int EditorZoom;        // percent, 0 = 100
+        [DataMember] public string ReadingWidth;   // full | comfortable | narrow, null = comfortable
+        [DataMember] public string Density;        // compact | comfortable | spacious, null = comfortable
+        [DataMember] public string ToolbarStyle;   // both | icons | text, null = both
+        [DataMember] public bool SquareCorners;
+        [DataMember] public bool HidePreviews;
+
+        public Settings CloneAppearance()
+        {
+            return (Settings)MemberwiseClone();
+        }
+
+        public void CopyAppearanceFrom(Settings o)
+        {
+            ThemeName = o.ThemeName; LastLightTheme = o.LastLightTheme; LastDarkTheme = o.LastDarkTheme;
+            AccentHex = o.AccentHex; Highlight = o.Highlight; UiFont = o.UiFont; EditorFont = o.EditorFont;
+            EditorZoom = o.EditorZoom; ReadingWidth = o.ReadingWidth; Density = o.Density; ToolbarStyle = o.ToolbarStyle;
+            SquareCorners = o.SquareCorners; HidePreviews = o.HidePreviews; DarkMode = o.DarkMode;
+        }
+
+        public void ResetAppearance()
+        {
+            CopyAppearanceFrom(new Settings { ThemeName = DarkMode ? "Graphite" : "Paper", DarkMode = DarkMode });
+            EditorZoom = 100;
+        }
     }
 
     [DataContract]
@@ -114,6 +149,8 @@ namespace StudyNotes
             if (Settings.LongBreakMinutes <= 0) Settings.LongBreakMinutes = 15;
             if (Settings.WinW < 600) Settings.WinW = 1200;
             if (Settings.WinH < 400) Settings.WinH = 760;
+            if (Theme.FindPalette(Settings.ThemeName) == null) Settings.ThemeName = Settings.DarkMode ? "Graphite" : "Paper";
+            if (Settings.EditorZoom < 50 || Settings.EditorZoom > 300) Settings.EditorZoom = 100;
             foreach (var s in Subjects)
             {
                 if (s.Notes == null) s.Notes = new List<Note>();
@@ -167,7 +204,13 @@ namespace StudyNotes
     {
         public static string Folder
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StudyNotes"); }
+            get
+            {
+                // STUDYNOTES_DATA lets you point the app at a test folder instead of your real notes.
+                var custom = Environment.GetEnvironmentVariable("STUDYNOTES_DATA");
+                if (!string.IsNullOrWhiteSpace(custom)) return custom;
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StudyNotes");
+            }
         }
         static string FilePath { get { return Path.Combine(Folder, "data.json"); } }
         static string BackupPath { get { return Path.Combine(Folder, "data.backup.json"); } }

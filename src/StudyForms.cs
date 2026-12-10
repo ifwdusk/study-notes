@@ -25,7 +25,7 @@ namespace StudyNotes
             SuspendLayout();
             Theme.Dpi(this);
             Text = title;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(820, 600);
             MinimumSize = new Size(600, 460);
@@ -68,7 +68,7 @@ namespace StudyNotes
             return new Label
             {
                 Dock = DockStyle.Fill, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular), Padding = new Padding(30, 10, 30, 10)
+                Font = Theme.UiFont(size, bold ? FontStyle.Bold : FontStyle.Regular), Padding = new Padding(30, 10, 30, 10)
             };
         }
 
@@ -178,7 +178,7 @@ namespace StudyNotes
             }
             current = queue[0];
             revealed = false;
-            front.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
+            front.Font = Theme.UiFont(20f, FontStyle.Bold);
             front.Text = current.Front;
             back.Text = "";
             source.Text = current.Subject.Name + "  ›  " + current.Note.Title + (Cards.IsNew(Data, current) ? "   ·   NEW" : "");
@@ -214,7 +214,7 @@ namespace StudyNotes
         {
             current = null;
             front.Text = msg;
-            front.Font = new Font("Segoe UI", 14f);
+            front.Font = Theme.UiFont(14f);
             back.Text = "";
             source.Text = "";
             show.Visible = false; gradeBar.Visible = false;
@@ -249,13 +249,13 @@ namespace StudyNotes
             source = new Label { Dock = DockStyle.Top, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub" };
             question = BigLabel(19f, true);
             question.Dock = DockStyle.Top; question.Height = 170;
-            feedback = new Label { Dock = DockStyle.Top, Height = 60, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
+            feedback = new Label { Dock = DockStyle.Top, Height = 60, TextAlign = ContentAlignment.MiddleCenter, Font = Theme.UiFont(12f, FontStyle.Bold) };
 
             options = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 210, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(60, 0, 60, 0) };
             options.Resize += (s, e) => { foreach (Control c in options.Controls) c.Width = Math.Max(200, options.ClientSize.Width - 130); };
 
             var typePanel = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(60, 6, 60, 6) };
-            answerBox = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 13f) };
+            answerBox = new TextBox { Dock = DockStyle.Fill, Font = Theme.UiFont(13f) };
             submit = Theme.MakeButton("Check", true, 100);
             submit.Dock = DockStyle.Right;
             submit.Click += (s, e) => CheckTyped();
@@ -317,7 +317,7 @@ namespace StudyNotes
             answered = false;
             var c = questions[i];
             source.Text = c.Subject.Name + "  ›  " + c.Note.Title;
-            question.Font = new Font("Segoe UI", 19f, FontStyle.Bold);
+            question.Font = Theme.UiFont(19f, FontStyle.Bold);
             question.Height = 170;
             question.Text = c.Front;
             feedback.Text = "";
@@ -405,7 +405,7 @@ namespace StudyNotes
         void End(string msg)
         {
             answered = false;
-            question.Font = new Font("Segoe UI", 14f);
+            question.Font = Theme.UiFont(14f);
             question.Height = 260;
             question.Text = msg;
             feedback.Text = ""; source.Text = "";

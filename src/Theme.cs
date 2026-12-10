@@ -1,189 +1,811 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace StudyNotes
 {
+    /// One colour theme.
+    public class Palette
+    {
+        public readonly string Name;
+        public readonly bool Dark;
+        public readonly Color Chrome, Sidebar, Panel, Surface, Text, SubText, Border, Accent, Good, Bad;
+
+        public Palette(string name, bool dark, int chrome, int sidebar, int panel, int surface, int text, int subText, int border, int accent, int good, int bad)
+        {
+            Name = name; Dark = dark;
+            Chrome = Theme.Rgb(chrome); Sidebar = Theme.Rgb(sidebar); Panel = Theme.Rgb(panel); Surface = Theme.Rgb(surface);
+            Text = Theme.Rgb(text); SubText = Theme.Rgb(subText); Border = Theme.Rgb(border);
+            Accent = Theme.Rgb(accent); Good = Theme.Rgb(good); Bad = Theme.Rgb(bad);
+        }
+    }
+
+    public class NamedColor
+    {
+        public readonly string Name;
+        public readonly Color Color;
+        public NamedColor(string name, int rgb) { Name = name; Color = Theme.Rgb(rgb); }
+    }
+
     public static class Theme
     {
-        public static bool Dark;
+        // ───────────────────────── themes and colour choices ─────────────────────────
 
-        public static Color Back { get { return Dark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(246, 246, 248); } }
-        public static Color Panel { get { return Dark ? Color.FromArgb(40, 40, 42) : Color.FromArgb(236, 237, 240); } }
-        public static Color Input { get { return Dark ? InDark : InLight; } }
-        public static Color Text { get { return Dark ? TextDark : TextLight; } }
-        public static Color SubText { get { return Dark ? Color.FromArgb(160, 160, 165) : Color.FromArgb(105, 105, 115); } }
-        public static Color Accent { get { return Dark ? Color.FromArgb(110, 155, 255) : Color.FromArgb(55, 95, 210); } }
-        public static Color Border { get { return Dark ? Color.FromArgb(70, 70, 75) : Color.FromArgb(205, 205, 212); } }
-        public static Color Highlight { get { return Dark ? HiDark : HiLight; } }
-        public static Color Good { get { return Dark ? Color.FromArgb(90, 200, 120) : Color.FromArgb(30, 140, 60); } }
-        public static Color Bad { get { return Dark ? Color.FromArgb(240, 110, 110) : Color.FromArgb(200, 40, 40); } }
+        public static readonly Palette[] Palettes =
+        {
+            //           name        dark   chrome    sidebar   panel     surface   text      subtext   border    accent    good      bad
+            new Palette("Paper",    false, 0xF7F7F9, 0xF0F1F4, 0xF0F1F4, 0xFFFFFF, 0x1E1E1E, 0x6B6E7A, 0xDDDFE5, 0x3B63D6, 0x1E8C3C, 0xC82828),
+            new Palette("Sepia",    false, 0xEFE6D4, 0xEAE0CB, 0xEAE0CB, 0xFAF5EA, 0x3C2F23, 0x7D6955, 0xD6C8AE, 0xA65A2A, 0x46823C, 0xB43228),
+            new Palette("Ocean",    false, 0xF0F5FA, 0xE6EEF6, 0xE6EEF6, 0xFCFDFF, 0x192837, 0x5F7387, 0xD2DEEB, 0x1272B8, 0x148C5A, 0xC83232),
+            new Palette("Blossom",  false, 0xFAF3F6, 0xF5E9EF, 0xF5E9EF, 0xFFFCFD, 0x32202A, 0x826473, 0xEBD7E1, 0xC2427E, 0x288C50, 0xC8283C),
+            new Palette("Graphite", true,  0x202022, 0x262629, 0x202022, 0x19191B, 0xE6E6E6, 0x9B9BA2, 0x3A3A3F, 0x6E9BFF, 0x5AC878, 0xF06E6E),
+            new Palette("Midnight", true,  0x111626, 0x161C30, 0x111626, 0x0D111E, 0xDEE4F0, 0x8C96AF, 0x283048, 0x82AAFF, 0x5FCD96, 0xF57882),
+            new Palette("Forest",   true,  0x18201C, 0x1D2722, 0x18201C, 0x131A16, 0xE1EAE3, 0x91A596, 0x304037, 0x6EC88C, 0x78D28C, 0xF0786E),
+            new Palette("Dusk",     true,  0x1E1A28, 0x241F30, 0x1E1A28, 0x181521, 0xE8E2F5, 0xA096B9, 0x3A324E, 0xB48CFF, 0x78D296, 0xF57D8C),
+            new Palette("Contrast", true,  0x000000, 0x000000, 0x000000, 0x000000, 0xFFFFFF, 0xD2D2D2, 0xB4B4B4, 0xFFD600, 0x00E678, 0xFF5A5A),
+        };
 
-        static readonly Color TextLight = Color.FromArgb(30, 30, 30);
-        static readonly Color TextDark = Color.FromArgb(230, 230, 230);
-        static readonly Color HiLight = Color.FromArgb(255, 236, 139);
-        static readonly Color HiDark = Color.FromArgb(110, 90, 0);
-        static readonly Color InLight = Color.FromArgb(255, 255, 255);
-        static readonly Color InDark = Color.FromArgb(28, 28, 30);
+        /// Accent and subject colours.
+        public static readonly NamedColor[] Swatches =
+        {
+            new NamedColor("Blue", 0x3B63D6), new NamedColor("Indigo", 0x5856D6), new NamedColor("Purple", 0x8E44AD),
+            new NamedColor("Pink", 0xD6336C), new NamedColor("Red", 0xD63031), new NamedColor("Orange", 0xE8590C),
+            new NamedColor("Amber", 0xC98A00), new NamedColor("Green", 0x2F9E44), new NamedColor("Teal", 0x0C8599),
+            new NamedColor("Slate", 0x5C677D),
+        };
+
+        public static readonly string[] HighlightNames = { "Yellow", "Green", "Pink", "Blue", "Orange", "Purple" };
+        static readonly Color[] HiLightSet =
+        {
+            Color.FromArgb(255, 236, 139), Color.FromArgb(195, 240, 190), Color.FromArgb(255, 205, 228),
+            Color.FromArgb(196, 222, 255), Color.FromArgb(255, 214, 168), Color.FromArgb(226, 208, 255),
+        };
+        static readonly Color[] HiDarkSet =
+        {
+            Color.FromArgb(110, 90, 0), Color.FromArgb(35, 95, 50), Color.FromArgb(115, 40, 80),
+            Color.FromArgb(30, 70, 125), Color.FromArgb(120, 65, 15), Color.FromArgb(80, 52, 128),
+        };
+
+        // ───────────────────────── current state ─────────────────────────
+
+        public static Palette P = Palettes[0];
+        static Color accent = Palettes[0].Accent;
+        static int hiIndex;
+        public static string UiFamily = "Segoe UI";
+        public static string EditorFamily = "Segoe UI";
+        public static int RadiusBase = 8;
+        public static float DensityFactor = 1f;
+        public static Font BodyFont, H1Font, H2Font, TitleFont;
+
+        static Theme() { RebuildFonts(); }
+
+        public static void Load(Settings s)
+        {
+            P = FindPalette(s.ThemeName) ?? Palettes[0];
+            Color? custom = ParseHex(s.AccentHex);
+            accent = Readable(custom ?? P.Accent, P.Surface, 3.0);
+            hiIndex = Math.Max(0, Array.IndexOf(HighlightNames, s.Highlight ?? "Yellow"));
+            UiFamily = FontInstalled(s.UiFont) ? s.UiFont : "Segoe UI";
+            EditorFamily = FontInstalled(s.EditorFont) ? s.EditorFont : "Segoe UI";
+            RadiusBase = s.SquareCorners ? 0 : 8;
+            DensityFactor = s.Density == "compact" ? 0.84f : s.Density == "spacious" ? 1.2f : 1f;
+            RebuildFonts();
+        }
+
+        public static Palette FindPalette(string name)
+        {
+            return Palettes.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool Dark { get { return P.Dark; } }
+        public static Color Back { get { return P.Chrome; } }
+        public static Color Chrome { get { return P.Chrome; } }
+        public static Color Sidebar { get { return P.Sidebar; } }
+        public static Color Panel { get { return P.Panel; } }
+        public static Color Input { get { return P.Surface; } }
+        public static Color Text { get { return P.Text; } }
+        public static Color SubText { get { return P.SubText; } }
+        public static Color Border { get { return P.Border; } }
+        public static Color Good { get { return P.Good; } }
+        public static Color Bad { get { return P.Bad; } }
+        public static Color Accent { get { return accent; } }
+        public static Color AccentText { get { return TextOn(accent); } }
+        public static Color Highlight { get { return Dark ? HiDarkSet[hiIndex] : HiLightSet[hiIndex]; } }
+        public static Color Selection { get { return Blend(Accent, Sidebar, Dark ? 0.30 : 0.16); } }
+        public static Color DropBack { get { return Dark ? P.Sidebar : P.Surface; } }
+        public static Color HoverOn(Color bg) { return Blend(Text, bg, Dark ? 0.09 : 0.06); }
+
+        public static Color HighlightSample(int i, bool dark) { return dark ? HiDarkSet[i] : HiLightSet[i]; }
+
+        /// A subject's colour, tuned so it reads well on the current sidebar.
+        public static Color SubjectColor(Subject s, int position)
+        {
+            Color c = ParseHex(s.Color) ?? Swatches[Math.Max(0, position) % Swatches.Length].Color;
+            return Readable(c, Sidebar, 2.2);
+        }
+
+        // ───────────────────────── colour maths ─────────────────────────
+
+        public static Color Rgb(int rgb) { return Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255); }
+
+        public static Color Blend(Color a, Color b, double t)
+        {
+            return Color.FromArgb(255,
+                (int)Math.Round(a.R * t + b.R * (1 - t)),
+                (int)Math.Round(a.G * t + b.G * (1 - t)),
+                (int)Math.Round(a.B * t + b.B * (1 - t)));
+        }
+
+        static double Lum(Color c)
+        {
+            Func<double, double> f = v => { v /= 255.0; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f(c.R) + 0.7152 * f(c.G) + 0.0722 * f(c.B);
+        }
+
+        public static double Contrast(Color a, Color b)
+        {
+            double x = Lum(a), y = Lum(b);
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+
+        /// Lighten or darken c until it stands out from bg by at least min.
+        public static Color Readable(Color c, Color bg, double min)
+        {
+            bool lighten = Lum(bg) < 0.4;
+            for (int i = 0; i < 24 && Contrast(c, bg) < min; i++)
+                c = Blend(lighten ? Color.White : Color.Black, c, 0.1);
+            return c;
+        }
+
+        public static Color TextOn(Color bg)
+        {
+            return Contrast(Color.White, bg) >= 3.0 ? Color.White : Color.FromArgb(24, 24, 24);
+        }
+
+        public static string ToHex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
+
+        public static Color? ParseHex(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return null;
+            int v;
+            if (!int.TryParse(s.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v)) return null;
+            return Rgb(v);
+        }
+
+        // ───────────────────────── note colours and fonts ─────────────────────────
+        // Notes are stored with fixed "canonical" colours and font (light theme, Segoe UI)
+        // and translated to the current theme only while they're on screen.
+
+        static readonly Color CanonText = Color.FromArgb(30, 30, 30);
+        static readonly Color CanonHi = Color.FromArgb(255, 236, 139);
+        static readonly Color CanonIn = Color.FromArgb(255, 255, 255);
+        const string CanonFont = "Segoe UI";
 
         static string RtfColor(Color c) { return "\\red" + c.R + "\\green" + c.G + "\\blue" + c.B + ";"; }
 
-        /// Swap the theme-specific text/highlight colours inside RTF so notes look right in either theme.
-        public static string AdaptRtf(string rtf, bool toDark)
+        public static string ToDisplayRtf(string rtf)
+        {
+            return MapRtf(rtf, new[] { CanonText, CanonHi, CanonIn }, new[] { Text, Highlight, Input }, CanonFont, EditorFamily);
+        }
+
+        public static string ToStoredRtf(string rtf)
+        {
+            return MapRtf(rtf, new[] { Text, Highlight, Input }, new[] { CanonText, CanonHi, CanonIn }, EditorFamily, CanonFont);
+        }
+
+        static string MapRtf(string rtf, Color[] from, Color[] to, string fontFrom, string fontTo)
         {
             if (string.IsNullOrEmpty(rtf)) return rtf;
-            if (toDark)
-                return rtf.Replace(RtfColor(TextLight), RtfColor(TextDark)).Replace(RtfColor(HiLight), RtfColor(HiDark)).Replace(RtfColor(InLight), RtfColor(InDark));
-            return rtf.Replace(RtfColor(TextDark), RtfColor(TextLight)).Replace(RtfColor(HiDark), RtfColor(HiLight)).Replace(RtfColor(InDark), RtfColor(InLight));
+            // swap through placeholders so that, e.g., white->black and black->white don't collide
+            for (int i = 0; i < from.Length; i++)
+                if (from[i].ToArgb() != to[i].ToArgb()) rtf = rtf.Replace(RtfColor(from[i]), "\u0001" + i + "\u0002");
+            for (int i = 0; i < from.Length; i++)
+                rtf = rtf.Replace("\u0001" + i + "\u0002", RtfColor(to[i]));
+            if (fontFrom != fontTo) rtf = rtf.Replace(" " + fontFrom + ";", " " + fontTo + ";");
+            return rtf;
         }
 
         public static bool IsHighlight(Color c)
         {
-            return c.ToArgb() == HiLight.ToArgb() || c.ToArgb() == HiDark.ToArgb();
+            int v = c.ToArgb();
+            return HiLightSet.Any(h => h.ToArgb() == v) || HiDarkSet.Any(h => h.ToArgb() == v);
         }
+
+        // ───────────────────────── fonts ─────────────────────────
+
+        static HashSet<string> installed;
+        static List<string> installedList;
+
+        public static List<string> InstalledFonts()
+        {
+            if (installedList == null)
+            {
+                installedList = new List<string>();
+                using (var fc = new InstalledFontCollection())
+                    foreach (var f in fc.Families)
+                        if (f.IsStyleAvailable(FontStyle.Regular)) installedList.Add(f.Name);
+                installed = new HashSet<string>(installedList, StringComparer.OrdinalIgnoreCase);
+            }
+            return installedList;
+        }
+
+        public static bool FontInstalled(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            InstalledFonts();
+            return installed.Contains(name);
+        }
+
+        public static Font SafeFont(string family, float size, FontStyle style = FontStyle.Regular)
+        {
+            try { return new Font(family, size, style); }
+            catch
+            {
+                try { return new Font(family, size, FontStyle.Regular); }
+                catch { return new Font("Segoe UI", size, style); }
+            }
+        }
+
+        public static Font UiFont(float size, FontStyle style = FontStyle.Regular) { return SafeFont(UiFamily, size, style); }
+
+        static void RebuildFonts()
+        {
+            // old fonts may still be in use by controls, so they're left for the GC
+            BodyFont = SafeFont(EditorFamily, 11f);
+            H1Font = SafeFont(EditorFamily, 20f, FontStyle.Bold);
+            H2Font = SafeFont(EditorFamily, 15f, FontStyle.Bold);
+            TitleFont = SafeFont(EditorFamily, 21f, FontStyle.Bold);
+        }
+
+        /// Controls whose font is chosen elsewhere (e.g. the note title uses the editor font).
+        public static readonly HashSet<Control> KeepFont = new HashSet<Control>();
+
+        static void SwapFont(Control c)
+        {
+            if (c is RichTextBox || KeepFont.Contains(c)) return;
+            var f = c.Font;
+            string fam = f.FontFamily.Name;
+            if (fam == UiFamily || fam == IconFamily) return;
+            c.Font = SafeFont(UiFamily, f.Size, f.Style);
+        }
+
+        // ───────────────────────── icons ─────────────────────────
+
+        public static readonly string IconFamily = FontInstalled("Segoe Fluent Icons") ? "Segoe Fluent Icons"
+            : FontInstalled("Segoe MDL2 Assets") ? "Segoe MDL2 Assets" : null;
+
+        public static bool HasIcons { get { return IconFamily != null; } }
+
+        /// Draws an icon-font glyph, centred, into a px × px bitmap.
+        public static Bitmap Glyph(string glyph, Color color, int px)
+        {
+            var bmp = new Bitmap(px, px);
+            if (IconFamily == null || string.IsNullOrEmpty(glyph)) return bmp;
+            using (var g = Graphics.FromImage(bmp))
+            using (var fam = new FontFamily(IconFamily))
+            using (var path = new GraphicsPath())
+            using (var br = new SolidBrush(color))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                path.AddString(glyph, fam, 0, px, Point.Empty, StringFormat.GenericTypographic);
+                var b = path.GetBounds();
+                if (b.Width > 0)
+                {
+                    float k = px * 0.84f / Math.Max(b.Width, b.Height);
+                    using (var m = new Matrix())
+                    {
+                        m.Translate(px / 2f, px / 2f);
+                        m.Scale(k, k);
+                        m.Translate(-(b.X + b.Width / 2f), -(b.Y + b.Height / 2f));
+                        path.Transform(m);
+                    }
+                    g.FillPath(br, path);
+                }
+            }
+            return bmp;
+        }
+
+        public static Bitmap Dot(Color c, int px)
+        {
+            var bmp = new Bitmap(px, px);
+            using (var g = Graphics.FromImage(bmp))
+            using (var br = new SolidBrush(c))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float m = px * 0.18f;
+                g.FillEllipse(br, m, m, px - 2 * m, px - 2 * m);
+            }
+            return bmp;
+        }
+
+        // ───────────────────────── shapes ─────────────────────────
+
+        static float systemScale;
+
+        /// Display scaling (1.0 = 100%). The app is system-DPI aware, so this is the same for every window.
+        public static float Scale(Control c)
+        {
+            if (systemScale <= 0)
+            {
+                try { using (var g = Graphics.FromHwnd(IntPtr.Zero)) systemScale = g.DpiX / 96f; }
+                catch { systemScale = 1f; }
+            }
+            return systemScale;
+        }
+        public static float Radius(Control c) { return RadiusBase * Scale(c); }
+
+        public static GraphicsPath Round(RectangleF r, float radius)
+        {
+            var p = new GraphicsPath();
+            float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            if (d < 1f) { p.AddRectangle(r); return p; }
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        public static void FillRound(Graphics g, RectangleF r, float radius, Color c)
+        {
+            var old = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Round(r, radius))
+            using (var br = new SolidBrush(c))
+                g.FillPath(br, path);
+            g.SmoothingMode = old;
+        }
+
+        public static Color EffectiveBack(Control c)
+        {
+            while (c != null && c.BackColor.A < 255) c = c.Parent;
+            return c == null ? Back : c.BackColor;
+        }
+
+        // ───────────────────────── applying the theme ─────────────────────────
+
+        static Icon appIcon;
 
         public static void Apply(Control root)
         {
             ApplyTo(root);
             var f = root as Form;
-            if (f != null) DarkTitleBar(f);
+            if (f != null)
+            {
+                StyleWindow(f);
+                // every window gets the app's icon instead of the generic one
+                try
+                {
+                    if (appIcon == null) appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                    if (f.ShowIcon && appIcon != null) f.Icon = appIcon;
+                }
+                catch { }
+            }
         }
 
         static void ApplyTo(Control c)
         {
-            if (c is MenuStrip || c is ToolStrip)
+            SwapFont(c);
+            string tag = c.Tag as string;
+            if (c is ToolStrip)
             {
                 var ts = (ToolStrip)c;
-                ts.Renderer = new ToolStripProfessionalRenderer(new Palette()) { RoundedEdges = false };
-                ts.BackColor = Panel;
+                ts.Renderer = Renderer;
+                ts.BackColor = Chrome;
                 ts.ForeColor = Text;
                 foreach (ToolStripItem it in ts.Items) ThemeItem(it);
+            }
+            else if (c is ListBox && tag == "sidebar")
+            {
+                c.BackColor = Sidebar;
+                c.ForeColor = Text;
+                ThemeScrollbars(c);
             }
             else if (c is RichTextBox || c is TextBox || c is ListBox || c is ComboBox || c is NumericUpDown || c is ListView)
             {
                 c.BackColor = Input;
                 c.ForeColor = Text;
                 var cb = c as ComboBox;
-                if (cb != null) cb.FlatStyle = Dark ? FlatStyle.Flat : FlatStyle.Standard;
+                if (cb != null && cb.DrawMode == DrawMode.Normal) cb.FlatStyle = Dark ? FlatStyle.System : FlatStyle.Standard;
+                ThemeScrollbars(c);
             }
             else if (c is Button)
             {
-                var b = (Button)c;
-                b.FlatStyle = FlatStyle.Flat;
-                b.FlatAppearance.BorderColor = Border;
-                b.FlatAppearance.MouseOverBackColor = Dark ? Color.FromArgb(60, 60, 64) : Color.FromArgb(225, 228, 238);
-                if (b.Tag as string == "accent")
-                {
-                    b.BackColor = Accent;
-                    b.ForeColor = Color.White;
-                    b.FlatAppearance.MouseOverBackColor = ControlPaint.Light(Accent, 0.2f);
-                }
-                else
-                {
-                    b.BackColor = Dark ? Color.FromArgb(50, 50, 54) : Color.White;
-                    b.ForeColor = Text;
-                }
+                StyleButton((Button)c);
             }
-            else if (c is Label || c is CheckBox || c is RadioButton || c is GroupBox)
+            else if (c is CheckBox || c is RadioButton)
             {
-                c.ForeColor = (c.Tag as string) == "sub" ? SubText : Text;
+                c.ForeColor = Text;
+                c.BackColor = Color.Transparent;
+                var bb = (ButtonBase)c;
+                bb.FlatStyle = FlatStyle.Flat;
+                bb.FlatAppearance.BorderColor = Border;
+                bb.FlatAppearance.CheckedBackColor = Accent;
+            }
+            else if (c is Label || c is GroupBox)
+            {
+                c.ForeColor = tag == "sub" ? SubText : tag == "accent" ? Accent : Text;
                 c.BackColor = Color.Transparent;
             }
             else if (c is SplitContainer)
             {
                 c.BackColor = Border;
             }
+            else if (c is IThemed)
+            {
+                ((IThemed)c).ApplyTheme();
+            }
             else
             {
-                string tag = c.Tag as string;
-                c.BackColor = tag == "panel" ? Panel : tag == "input" ? Input : Back;
+                c.BackColor = tag == "panel" ? Panel : tag == "input" ? Input : tag == "sidebar" ? Sidebar : tag == "drop" ? DropBack : Back;
                 c.ForeColor = Text;
             }
-            if (c is SplitterPanel) c.BackColor = Back;
+            var sc = c as ScrollableControl;
+            if (sc != null && sc.AutoScroll && !(c is Form)) ThemeScrollbars(c);
             foreach (Control ch in c.Controls) ApplyTo(ch);
             if (c.ContextMenuStrip != null) Apply(c.ContextMenuStrip);
         }
 
         public static void Apply(ContextMenuStrip m)
         {
-            m.Renderer = new ToolStripProfessionalRenderer(new Palette()) { RoundedEdges = false };
-            m.BackColor = Panel;
+            m.Renderer = Renderer;
+            m.BackColor = DropBack;
             m.ForeColor = Text;
+            if (m.Font.FontFamily.Name != UiFamily) m.Font = SafeFont(UiFamily, m.Font.Size, m.Font.Style);
+            RoundDropDown(m);
             foreach (ToolStripItem it in m.Items) ThemeItem(it);
         }
 
         static void ThemeItem(ToolStripItem it)
         {
             it.ForeColor = Text;
-            if (it is ToolStripTextBox) { it.BackColor = Input; ((ToolStripTextBox)it).BorderStyle = BorderStyle.FixedSingle; }
-            if (it is ToolStripComboBox) { it.BackColor = Input; ((ToolStripComboBox)it).FlatStyle = FlatStyle.Flat; }
+            var f = it.Font;
+            if (f.FontFamily.Name != UiFamily && f.FontFamily.Name != IconFamily) it.Font = SafeFont(UiFamily, f.Size, f.Style);
+            var tb = it as ToolStripTextBox;
+            if (tb != null)
+            {
+                tb.BackColor = Input;
+                tb.BorderStyle = tb.Owner is ToolStripDropDown ? BorderStyle.FixedSingle : BorderStyle.None;
+                if (tb.Owner != null && !(tb.Owner is ToolStripDropDown))
+                {
+                    var owner = tb.Owner;
+                    tb.Margin = new Padding((int)(14 * Scale(owner)), 0, (int)(10 * Scale(owner)), 0);
+                    tb.GotFocus -= InvalidateOwner; tb.GotFocus += InvalidateOwner;
+                    tb.LostFocus -= InvalidateOwner; tb.LostFocus += InvalidateOwner;
+                }
+            }
+            var cb = it as ToolStripComboBox;
+            if (cb != null)
+            {
+                cb.BackColor = Input;
+                // the system style picks up Windows' dark combo box theme; flat looks cleaner in light themes
+                cb.FlatStyle = Dark ? FlatStyle.System : FlatStyle.Flat;
+                ThemeScrollbars(cb.ComboBox);
+            }
             var mi = it as ToolStripMenuItem;
             if (mi != null)
             {
-                mi.DropDown.BackColor = Panel;
+                mi.DropDown.BackColor = DropBack;
+                mi.DropDown.Renderer = Renderer;
+                if (mi.DropDown.Font.FontFamily.Name != UiFamily) mi.DropDown.Font = SafeFont(UiFamily, mi.DropDown.Font.Size);
+                RoundDropDown(mi.DropDown);
                 foreach (ToolStripItem sub in mi.DropDownItems) ThemeItem(sub);
             }
         }
 
-        class Palette : ProfessionalColorTable
+        static void InvalidateOwner(object sender, EventArgs e)
         {
-            public Palette() { UseSystemColors = false; }
-            Color Sel { get { return Dark ? Color.FromArgb(62, 62, 68) : Color.FromArgb(218, 225, 245); } }
-            public override Color MenuStripGradientBegin { get { return Panel; } }
-            public override Color MenuStripGradientEnd { get { return Panel; } }
-            public override Color ToolStripGradientBegin { get { return Panel; } }
-            public override Color ToolStripGradientMiddle { get { return Panel; } }
-            public override Color ToolStripGradientEnd { get { return Panel; } }
-            public override Color ToolStripBorder { get { return Panel; } }
-            public override Color ToolStripDropDownBackground { get { return Panel; } }
-            public override Color ImageMarginGradientBegin { get { return Panel; } }
-            public override Color ImageMarginGradientMiddle { get { return Panel; } }
-            public override Color ImageMarginGradientEnd { get { return Panel; } }
-            public override Color MenuBorder { get { return Border; } }
-            public override Color MenuItemBorder { get { return Sel; } }
-            public override Color MenuItemSelected { get { return Sel; } }
-            public override Color MenuItemSelectedGradientBegin { get { return Sel; } }
-            public override Color MenuItemSelectedGradientEnd { get { return Sel; } }
-            public override Color MenuItemPressedGradientBegin { get { return Sel; } }
-            public override Color MenuItemPressedGradientMiddle { get { return Sel; } }
-            public override Color MenuItemPressedGradientEnd { get { return Sel; } }
-            public override Color ButtonSelectedHighlight { get { return Sel; } }
-            public override Color ButtonSelectedGradientBegin { get { return Sel; } }
-            public override Color ButtonSelectedGradientMiddle { get { return Sel; } }
-            public override Color ButtonSelectedGradientEnd { get { return Sel; } }
-            public override Color ButtonSelectedBorder { get { return Border; } }
-            public override Color ButtonPressedGradientBegin { get { return Sel; } }
-            public override Color ButtonPressedGradientMiddle { get { return Sel; } }
-            public override Color ButtonPressedGradientEnd { get { return Sel; } }
-            public override Color ButtonCheckedGradientBegin { get { return Sel; } }
-            public override Color ButtonCheckedGradientMiddle { get { return Sel; } }
-            public override Color ButtonCheckedGradientEnd { get { return Sel; } }
-            public override Color CheckBackground { get { return Sel; } }
-            public override Color CheckSelectedBackground { get { return Sel; } }
-            public override Color SeparatorDark { get { return Border; } }
-            public override Color SeparatorLight { get { return Panel; } }
-            public override Color GripDark { get { return Border; } }
-            public override Color GripLight { get { return Panel; } }
+            var tb = sender as ToolStripTextBox;
+            if (tb != null && tb.Owner != null) tb.Owner.Invalidate();
         }
+
+        // ───────────────────────── rounded, flat buttons ─────────────────────────
+
+        static readonly HashSet<Button> hookedButtons = new HashSet<Button>();
+
+        /// Like Windows itself, focus outlines only show once the keyboard is used to move around.
+        public static bool KeyboardCues;
+
+        class CueFilter : IMessageFilter
+        {
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg == 0x100 /* WM_KEYDOWN */)
+                {
+                    var k = (Keys)(int)m.WParam & Keys.KeyCode;
+                    if (!KeyboardCues && (k == Keys.Tab || k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down))
+                    {
+                        KeyboardCues = true;
+                        var focused = Control.FromHandle(m.HWnd);
+                        if (focused != null) focused.Invalidate();
+                    }
+                }
+                else if (m.Msg == 0x201 /* WM_LBUTTONDOWN */) KeyboardCues = false;
+                return false;
+            }
+        }
+
+        public static void InstallCueFilter() { Application.AddMessageFilter(new CueFilter()); }
+
+        static void StyleButton(Button b)
+        {
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderColor = Border;
+            b.UseVisualStyleBackColor = false;
+            if (b.Tag as string == "accent") { b.BackColor = Accent; b.ForeColor = AccentText; }
+            else if (b.FlatAppearance.BorderSize == 0) { b.BackColor = EffectiveBack(b.Parent); b.ForeColor = Text; }
+            else { b.BackColor = Dark ? Blend(Text, Input, 0.07) : Input; b.ForeColor = Text; }
+            if (hookedButtons.Add(b))
+            {
+                b.Paint += PaintButton;
+                EventHandler inv = (s, e) => b.Invalidate();
+                b.MouseEnter += inv; b.MouseLeave += inv; b.EnabledChanged += inv; b.GotFocus += inv;
+                b.MouseDown += (s, e) => b.Invalidate();
+                b.MouseUp += (s, e) => b.Invalidate();
+                b.LostFocus += (s, e) => b.Invalidate();
+                b.Disposed += (s, e) => hookedButtons.Remove(b);
+            }
+            b.Invalidate();
+        }
+
+        static void PaintButton(object sender, PaintEventArgs e)
+        {
+            var b = (Button)sender;
+            var g = e.Graphics;
+            Color bg = EffectiveBack(b.Parent);
+            g.Clear(bg);
+            bool hover = b.Enabled && b.ClientRectangle.Contains(b.PointToClient(Cursor.Position));
+            bool down = hover && (Control.MouseButtons & MouseButtons.Left) != 0;
+            bool flat = b.FlatAppearance.BorderSize == 0;
+            bool accentBtn = b.Tag as string == "accent";
+            Color fill = flat ? bg : b.BackColor;
+            if (down) fill = Blend(TextOn(fill) == Color.White ? Color.White : Color.Black, fill, 0.16);
+            else if (hover) fill = accentBtn ? Blend(TextOn(fill) == Color.White ? Color.White : Color.Black, fill, 0.10) : HoverOn(fill);
+            if (!b.Enabled) fill = Blend(fill, bg, 0.5);
+
+            float s = Scale(b);
+            var r = new RectangleF(0.5f, 0.5f, b.Width - 1.5f, b.Height - 1.5f);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = Round(r, Radius(b)))
+            {
+                using (var br = new SolidBrush(fill)) g.FillPath(br, path);
+                if (!flat && !accentBtn && b.BackColor.ToArgb() == (Dark ? Blend(Text, Input, 0.07) : Input).ToArgb())
+                    using (var pen = new Pen(Border)) g.DrawPath(pen, path);
+            }
+            if (b.Focused && KeyboardCues)
+            {
+                var fr = RectangleF.Inflate(r, -1.5f * s, -1.5f * s);
+                using (var path = Round(fr, Math.Max(0, Radius(b) - 1.5f * s)))
+                using (var pen = new Pen(accentBtn ? AccentText : Accent, 1.6f * s))
+                    g.DrawPath(pen, path);
+            }
+            g.SmoothingMode = SmoothingMode.None;
+            Color fore = b.Enabled ? b.ForeColor : SubText;
+            TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, fore, fill,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+        }
+
+        // ───────────────────────── menus and toolbars ─────────────────────────
+
+        static readonly ToolStripRenderer Renderer = new SNRenderer();
+
+        class SNRenderer : ToolStripProfessionalRenderer
+        {
+            public SNRenderer() : base(new ColorTable()) { RoundedEdges = false; }
+
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            {
+                using (var b = new SolidBrush(e.ToolStrip is ToolStripDropDown ? DropBack : e.ToolStrip.BackColor))
+                    e.Graphics.FillRectangle(b, e.AffectedBounds);
+                if (e.ToolStrip is ToolStripDropDown) return;
+                // borderless text boxes get a rounded field drawn behind them
+                float s = Scale(null);
+                foreach (ToolStripItem it in e.ToolStrip.Items)
+                {
+                    var tb = it as ToolStripTextBox;
+                    if (tb == null || !tb.Visible || tb.BorderStyle != BorderStyle.None) continue;
+                    var r = RectangleF.Inflate(tb.Bounds, 8 * s, 0);
+                    r = new RectangleF(r.X, 4 * s, r.Width, e.ToolStrip.Height - 9 * s);
+                    var g = e.Graphics;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var path = Round(r, Math.Max(3 * s, Math.Min(r.Height / 2, RadiusBase * s))))
+                    {
+                        using (var br = new SolidBrush(Input)) g.FillPath(br, path);
+                        using (var pen = new Pen(tb.Focused ? Accent : Border)) g.DrawPath(pen, path);
+                    }
+                    g.SmoothingMode = SmoothingMode.None;
+                }
+            }
+
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                var ts = e.ToolStrip;
+                using (var pen = new Pen(Border))
+                {
+                    if (ts is ToolStripDropDown) e.Graphics.DrawRectangle(pen, 0, 0, ts.Width - 1, ts.Height - 1);
+                    else if (!(ts is MenuStrip)) e.Graphics.DrawLine(pen, 0, ts.Height - 1, ts.Width, ts.Height - 1);
+                }
+            }
+
+            protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+            {
+                using (var b = new SolidBrush(DropBack)) e.Graphics.FillRectangle(b, e.AffectedBounds);
+            }
+
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                var it = e.Item;
+                var mi = it as ToolStripMenuItem;
+                bool open = !it.IsOnDropDown && mi != null && mi.DropDown.Visible;
+                if (!((it.Selected && it.Enabled) || open)) return;
+                float s = Scale(null);
+                RectangleF r = it.IsOnDropDown
+                    ? RectangleF.FromLTRB(4 * s, 1, it.Width - 4 * s, it.Height - 1)
+                    : RectangleF.FromLTRB(1, 2 * s, it.Width - 1, it.Height - 2 * s);
+                Color bg = it.IsOnDropDown ? DropBack : Chrome;
+                FillRound(e.Graphics, r, Math.Min(6, RadiusBase) * s, Blend(Accent, bg, Dark ? 0.26 : 0.13));
+            }
+
+            protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
+            {
+                var bt = e.Item as ToolStripButton;
+                bool on = e.Item.Selected || e.Item.Pressed || (bt != null && bt.Checked);
+                if (!on || !e.Item.Enabled) return;
+                float s = Scale(null);
+                var r = new RectangleF(1, 1, e.Item.Width - 2, e.Item.Height - 2);
+                Color c = e.Item.Pressed ? Blend(Accent, Chrome, Dark ? 0.32 : 0.18) : HoverOn(Chrome);
+                FillRound(e.Graphics, r, Math.Min(6, RadiusBase) * s, c);
+            }
+
+            protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
+            {
+                var it = e.Item;
+                var dd = it as ToolStripDropDownItem;
+                bool open = dd != null && dd.DropDown.Visible;
+                if (!(it.Selected || it.Pressed || open) || !it.Enabled) return;
+                float s = Scale(null);
+                Color c = (it.Pressed || open) ? Blend(Accent, Chrome, Dark ? 0.32 : 0.18) : HoverOn(Chrome);
+                FillRound(e.Graphics, new RectangleF(1, 1, it.Width - 2, it.Height - 2), Math.Min(6, RadiusBase) * s, c);
+            }
+
+            protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)
+            {
+                var it = e.Item;
+                var g = e.Graphics;
+                float s = Scale(null);
+                using (var b = new SolidBrush(Chrome)) g.FillRectangle(b, 0, 0, it.Width, it.Height);
+                if (it.Selected || it.Pressed) FillRound(g, new RectangleF(1, 2 * s, it.Width - 2, it.Height - 4 * s), Math.Min(6, RadiusBase) * s, HoverOn(Chrome));
+                using (var f = UiFont(11f, FontStyle.Bold))
+                    TextRenderer.DrawText(g, "\u00BB", f, new Rectangle(0, 0, it.Width, it.Height), SubText,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
+
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int w = e.Item.Width, h = e.Item.Height;
+                using (var pen = new Pen(Border))
+                {
+                    if (e.Vertical) e.Graphics.DrawLine(pen, w / 2, h / 5, w / 2, h - h / 5);
+                    else e.Graphics.DrawLine(pen, 10, h / 2, w - 6, h / 2);
+                }
+            }
+
+            protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+            {
+                e.ArrowColor = SubText;
+                base.OnRenderArrow(e);
+            }
+
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                e.TextColor = e.Item.Enabled ? Text : Blend(SubText, DropBack, 0.7);
+                base.OnRenderItemText(e);
+            }
+
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                var g = e.Graphics;
+                var r = e.ImageRectangle;
+                r.Inflate(1, 1);
+                FillRound(g, r, 4, Blend(Accent, DropBack, Dark ? 0.35 : 0.2));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var pen = new Pen(Accent, Math.Max(1.6f, r.Width / 9f)))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    g.DrawLines(pen, new[]
+                    {
+                        new PointF(r.Left + r.Width * 0.27f, r.Top + r.Height * 0.52f),
+                        new PointF(r.Left + r.Width * 0.44f, r.Top + r.Height * 0.68f),
+                        new PointF(r.Left + r.Width * 0.74f, r.Top + r.Height * 0.34f),
+                    });
+                }
+                g.SmoothingMode = SmoothingMode.None;
+            }
+        }
+
+        class ColorTable : ProfessionalColorTable
+        {
+            public ColorTable() { UseSystemColors = false; }
+            public override Color MenuStripGradientBegin { get { return Chrome; } }
+            public override Color MenuStripGradientEnd { get { return Chrome; } }
+            public override Color ToolStripGradientBegin { get { return Chrome; } }
+            public override Color ToolStripGradientMiddle { get { return Chrome; } }
+            public override Color ToolStripGradientEnd { get { return Chrome; } }
+            public override Color ToolStripBorder { get { return Chrome; } }
+            public override Color ToolStripDropDownBackground { get { return DropBack; } }
+            public override Color ImageMarginGradientBegin { get { return DropBack; } }
+            public override Color ImageMarginGradientMiddle { get { return DropBack; } }
+            public override Color ImageMarginGradientEnd { get { return DropBack; } }
+            public override Color MenuBorder { get { return Border; } }
+            public override Color SeparatorDark { get { return Border; } }
+            public override Color SeparatorLight { get { return DropBack; } }
+        }
+
+        // ───────────────────────── native window touches ─────────────────────────
 
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-        public static void DarkTitleBar(Form f)
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string app, string idList);
+
+        static int ColorRef(Color c) { return c.R | (c.G << 8) | (c.B << 16); }
+
+        /// Title bar colours matching the theme (dark mode on Windows 10, full colour on Windows 11).
+        public static void StyleWindow(Form f)
         {
             try
             {
                 if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
-                if (!f.IsHandleCreated) { f.HandleCreated += (s, e) => DarkTitleBar(f); return; }
+                if (!f.IsHandleCreated) { f.HandleCreated += (s, e) => StyleWindow(f); return; }
                 int v = Dark ? 1 : 0;
                 if (DwmSetWindowAttribute(f.Handle, 20, ref v, 4) != 0)
                     DwmSetWindowAttribute(f.Handle, 19, ref v, 4);
+                int cap = ColorRef(Chrome), txt = ColorRef(Text);
+                DwmSetWindowAttribute(f.Handle, 35, ref cap, 4);
+                DwmSetWindowAttribute(f.Handle, 36, ref txt, 4);
                 // nudge Windows to repaint the caption
-                if (f.Visible) { var w = f.Width; f.Width = w + 1; f.Width = w; }
+                if (f.Visible && f.WindowState == FormWindowState.Normal) { var w = f.Width; f.Width = w + 1; f.Width = w; }
             }
             catch { }
         }
+
+        static readonly HashSet<Control> scrollHooked = new HashSet<Control>();
+
+        static void ThemeScrollbars(Control c)
+        {
+            try
+            {
+                if (!c.IsHandleCreated)
+                {
+                    if (scrollHooked.Add(c)) c.HandleCreated += (s, e) => ThemeScrollbars(c);
+                    return;
+                }
+                if (c is ComboBox) SetWindowTheme(c.Handle, Dark ? "DarkMode_CFD" : null, null);
+                else SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null);
+            }
+            catch { }
+        }
+
+        static readonly HashSet<ToolStripDropDown> roundHooked = new HashSet<ToolStripDropDown>();
+
+        static void RoundDropDown(ToolStripDropDown d)
+        {
+            if (!roundHooked.Add(d)) return;
+            d.Opened += (s, e) =>
+            {
+                try { int pref = RadiusBase > 0 ? 3 : 1; DwmSetWindowAttribute(d.Handle, 33, ref pref, 4); } catch { }
+            };
+        }
+
+        // ───────────────────────── helpers used by forms ─────────────────────────
 
         public static void Dpi(Form f)
         {
@@ -198,4 +820,7 @@ namespace StudyNotes
             return b;
         }
     }
+
+    /// Custom controls that paint themselves implement this so Theme.Apply can refresh them.
+    public interface IThemed { void ApplyTheme(); }
 }

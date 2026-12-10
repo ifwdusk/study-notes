@@ -9,6 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Note taking and study app")]
 [assembly: AssemblyVersion("1.1.0.0")]
 [assembly: AssemblyFileVersion("1.1.0.0")]
+// The version people see. A beta looks like "1.2.0-beta.1" and then only updates to newer betas.
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 namespace StudyNotes
 {
@@ -38,6 +40,7 @@ namespace StudyNotes
                 try { if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware(); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                Theme.InstallCueFilter();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += (s, e) =>
                     MessageBox.Show("Something went wrong:\n\n" + e.Exception.Message + "\n\nYour notes are saved automatically, so you can keep going.",

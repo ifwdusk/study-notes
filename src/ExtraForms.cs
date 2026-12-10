@@ -21,7 +21,7 @@ namespace StudyNotes
             SuspendLayout();
             Theme.Dpi(this);
             Text = "Self-test — " + note.Title;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(860, 640);
             ShowInTaskbar = false;
@@ -34,7 +34,7 @@ namespace StudyNotes
             status = new Label { AutoSize = true, Location = new Point(250, 18), Tag = "sub" };
             top.Controls.Add(revealAll); top.Controls.Add(hideAll); top.Controls.Add(status);
 
-            box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 12.5f), DetectUrls = false, Cursor = Cursors.Arrow };
+            box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Font = Theme.UiFont(12.5f), DetectUrls = false, Cursor = Cursors.Arrow };
             var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(28, 18, 28, 18) };
             pad.Controls.Add(box);
             Controls.Add(pad);
@@ -129,7 +129,7 @@ namespace StudyNotes
             Text = "Study stats";
             KeyPreview = true;
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(860, 680);
             MinimumSize = new Size(640, 520);
@@ -147,12 +147,12 @@ namespace StudyNotes
             tiles.Controls.Add(Tile(due.ToString(), "cards due today"), 2, 0);
             tiles.Controls.Add(Tile(all.Count == 0 ? "—" : (100 * mastered / all.Count) + "%", "of " + all.Count + " cards mastered"), 3, 0);
 
-            var chartTitle = new Label { Text = "Study time — last 14 days", Dock = DockStyle.Top, Height = 30, Padding = new Padding(16, 8, 0, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
+            var chartTitle = new Label { Text = "Study time — last 14 days", Dock = DockStyle.Top, Height = 30, Padding = new Padding(16, 8, 0, 0), Font = Theme.UiFont(10.5f, FontStyle.Bold) };
             var chart = new DoubleBufferedPanel { Dock = DockStyle.Top, Height = 210 };
             chart.Paint += DrawChart;
             chart.Resize += (s, e) => chart.Invalidate();
 
-            var listTitle = new Label { Text = "By subject", Dock = DockStyle.Top, Height = 30, Padding = new Padding(16, 8, 0, 0), Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) };
+            var listTitle = new Label { Text = "By subject", Dock = DockStyle.Top, Height = 30, Padding = new Padding(16, 8, 0, 0), Font = Theme.UiFont(10.5f, FontStyle.Bold) };
             var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable, BorderStyle = BorderStyle.None };
             list.Columns.Add("Subject", 220);
             list.Columns.Add("Notes", 70, HorizontalAlignment.Right);
@@ -195,7 +195,7 @@ namespace StudyNotes
         Control Tile(string big, string small)
         {
             var p = new Panel { Dock = DockStyle.Fill, Margin = new Padding(6), Tag = "panel" };
-            var b = new Label { Text = big, Dock = DockStyle.Top, Height = 48, TextAlign = ContentAlignment.BottomCenter, Font = new Font("Segoe UI", 20f, FontStyle.Bold) };
+            var b = new Label { Text = big, Dock = DockStyle.Top, Height = 48, TextAlign = ContentAlignment.BottomCenter, Font = Theme.UiFont(20f, FontStyle.Bold) };
             var s = new Label { Text = small, Dock = DockStyle.Fill, TextAlign = ContentAlignment.TopCenter, Tag = "sub" };
             p.Controls.Add(s); p.Controls.Add(b);
             return p;
@@ -216,7 +216,7 @@ namespace StudyNotes
             max = (int)(Math.Ceiling(max / 30.0) * 30);
             using (var grid = new Pen(Theme.Border))
             using (var sub = new SolidBrush(Theme.SubText))
-            using (var small = new Font("Segoe UI", 8.5f))
+            using (var small = Theme.UiFont(8.5f))
             {
                 for (int k = 0; k <= 3; k++)
                 {

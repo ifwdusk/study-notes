@@ -13,9 +13,18 @@ namespace StudyNotes
     public class MainForm : Form
     {
         const string AppName = "Study Notes";
-        static readonly Font BodyFont = new Font("Segoe UI", 11f);
-        static readonly Font H1Font = new Font("Segoe UI", 20f, FontStyle.Bold);
-        static readonly Font H2Font = new Font("Segoe UI", 15f, FontStyle.Bold);
+        static Font BodyFont { get { return Theme.BodyFont; } }
+        static Font H1Font { get { return Theme.H1Font; } }
+        static Font H2Font { get { return Theme.H2Font; } }
+
+        class ToolInfo { public string Glyph, Text, Short; public bool Compact; }
+        readonly Dictionary<ToolStripItem, ToolInfo> toolInfo = new Dictionary<ToolStripItem, ToolInfo>();
+        Font fSubject, fSubjectSel, fSmall, fNoteTitle, fNotePreview;
+        int hoverSubject = -1, hoverNote = -1;
+        Panel editorHost, headPanel, editorGap, subjectHeader, noteHeader;
+        ToolStripMenuItem themeMenu;
+        ToolStripDropDown quickDrop;
+        QuickAppearancePanel quickPanel;
 
         readonly AppData data;
         Subject curSubject;
@@ -53,12 +62,13 @@ namespace StudyNotes
         public MainForm()
         {
             data = Storage.Load();
-            Theme.Dark = data.Settings.DarkMode;
+            Theme.Load(data.Settings);
+            BuildListFonts();
 
             SuspendLayout();
             Theme.Dpi(this);
             Text = AppName;
-            Font = new Font("Segoe UI", 9.75f);
+            Font = Theme.UiFont(9.75f);
             Size = new Size(data.Settings.WinW, data.Settings.WinH);
             MinimumSize = new Size(820, 520);
             StartPosition = FormStartPosition.CenterScreen;
@@ -143,9 +153,25 @@ namespace StudyNotes
             var view = new ToolStripMenuItem("&View");
             darkItem = Item("Dark mode", Keys.Control | Keys.D, ToggleDark);
             darkItem.Checked = Theme.Dark;
+            themeMenu = new ToolStripMenuItem("Theme");
+            foreach (var pal in Theme.Palettes)
+            {
+                var pp = pal;
+                var ti = new ToolStripMenuItem(pp.Name + (pp.Dark ? "  (dark)" : ""));
+                ti.Click += (o, a) => SetTheme(pp);
+                ti.Tag = pp;
+                themeMenu.DropDownItems.Add(ti);
+            }
+            themeMenu.DropDownOpening += (o, a) =>
+            {
+                foreach (ToolStripMenuItem ti in themeMenu.DropDownItems) ti.Checked = ti.Tag == Theme.P;
+            };
             view.DropDownItems.AddRange(new ToolStripItem[]
             {
+                Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,"),
+                themeMenu,
                 darkItem,
+                new ToolStripSeparator(),
                 Item("Search notes", Keys.Control | Keys.F, () => { searchBox.Focus(); searchBox.SelectAll(); }),
             });
             var help = new ToolStripMenuItem("&Help");
@@ -159,34 +185,36 @@ namespace StudyNotes
             menu.Items.AddRange(new ToolStripItem[] { file, format, study, view, help });
         }
 
-        ToolStripButton Tool(string text, string tip, Action act, FontStyle style = FontStyle.Regular)
+        ToolStripButton Tool(string text, string tip, Action act, FontStyle style = FontStyle.Regular, string glyph = null, string shortText = null, bool compact = false)
         {
-            var b = new ToolStripButton(text) { ToolTipText = tip, DisplayStyle = ToolStripItemDisplayStyle.Text, Padding = new Padding(4, 2, 4, 2) };
-            if (style != FontStyle.Regular) b.Font = new Font("Segoe UI", 10f, style);
+            var b = new ToolStripButton(text) { ToolTipText = tip, DisplayStyle = ToolStripItemDisplayStyle.Text, Padding = new Padding(4, 2, 4, 2), TextImageRelation = TextImageRelation.ImageBeforeText };
+            if (style != FontStyle.Regular) b.Font = Theme.UiFont(10f, style);
             b.Click += (s, e) => { act(); if (curNote != null) editor.Focus(); };
+            toolInfo[b] = new ToolInfo { Glyph = glyph, Text = text, Short = shortText ?? text, Compact = compact };
             return b;
         }
 
         void BuildToolbar()
         {
-            tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(8, 4, 8, 4), Font = new Font("Segoe UI", 9.75f) };
+            tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(8, 4, 8, 4), Font = Theme.UiFont(9.75f) };
             tools.Items.Add(Tool("H1", "Heading 1 (Ctrl+1)", () => SetBlock(1), FontStyle.Bold));
             tools.Items.Add(Tool("H2", "Heading 2 (Ctrl+2)", () => SetBlock(2), FontStyle.Bold));
             tools.Items.Add(Tool("Text", "Normal text (Ctrl+0)", () => SetBlock(0)));
             tools.Items.Add(new ToolStripSeparator());
-            tools.Items.Add(Tool("B", "Bold (Ctrl+B)", () => ToggleStyle(FontStyle.Bold), FontStyle.Bold));
-            tools.Items.Add(Tool("I", "Italic (Ctrl+I)", () => ToggleStyle(FontStyle.Italic), FontStyle.Italic));
-            tools.Items.Add(Tool("U", "Underline (Ctrl+U)", () => ToggleStyle(FontStyle.Underline), FontStyle.Underline));
-            tools.Items.Add(Tool("• List", "Bullet list (Ctrl+Shift+L)", ToggleBullet));
-            tools.Items.Add(Tool("Highlight", "Highlight (Ctrl+Shift+H)", ToggleHighlight));
+            tools.Items.Add(Tool("B", "Bold (Ctrl+B)", () => ToggleStyle(FontStyle.Bold), FontStyle.Bold, "\uE8DD", null, true));
+            tools.Items.Add(Tool("I", "Italic (Ctrl+I)", () => ToggleStyle(FontStyle.Italic), FontStyle.Italic, "\uE8DB", null, true));
+            tools.Items.Add(Tool("U", "Underline (Ctrl+U)", () => ToggleStyle(FontStyle.Underline), FontStyle.Underline, "\uE8DC", null, true));
+            tools.Items.Add(Tool("• List", "Bullet list (Ctrl+Shift+L)", ToggleBullet, FontStyle.Regular, "\uE8FD", "List", true));
+            tools.Items.Add(Tool("Highlight", "Highlight (Ctrl+Shift+H)", ToggleHighlight, FontStyle.Regular, "\uE7E6", null, true));
+            tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
-            tools.Items.Add(Tool("+ Flashcard", "Insert a  term :: answer  line (Ctrl+Shift+F)", InsertCardTemplate));
-            tools.Items.Add(Tool("Hide {{ }}", "Hide the selected words for self-test (Ctrl+Shift+B)", WrapCloze));
+            tools.Items.Add(Tool("+ Flashcard", "Insert a  term :: answer  line (Ctrl+Shift+F)", InsertCardTemplate, FontStyle.Regular, "\uE710", "Flashcard"));
+            tools.Items.Add(Tool("Hide {{ }}", "Hide the selected words for self-test (Ctrl+Shift+B)", WrapCloze, FontStyle.Regular, "\uED1A", "Hide"));
             tools.Items.Add(new ToolStripSeparator());
-            tools.Items.Add(Tool("Review", "Review due flashcards (Ctrl+R)", () => OpenReview(null)));
-            tools.Items.Add(Tool("Quiz", "Quiz yourself (Ctrl+Q)", () => OpenQuiz(null)));
-            tools.Items.Add(Tool("Self-test", "Hide answers in this note and reveal them (Ctrl+T)", OpenSelfTest));
-            tools.Items.Add(Tool("Stats", "Study stats (Ctrl+Shift+S)", OpenStats));
+            tools.Items.Add(Tool("Review", "Review due flashcards (Ctrl+R)", () => OpenReview(null), FontStyle.Regular, "\uE7BE"));
+            tools.Items.Add(Tool("Quiz", "Quiz yourself (Ctrl+Q)", () => OpenQuiz(null), FontStyle.Regular, "\uE897"));
+            tools.Items.Add(Tool("Self-test", "Hide answers in this note and reveal them (Ctrl+T)", OpenSelfTest, FontStyle.Regular, "\uE890"));
+            tools.Items.Add(Tool("Stats", "Study stats (Ctrl+Shift+S)", OpenStats, FontStyle.Regular, "\uE9D2"));
 
             tagBox = new ToolStripComboBox { Alignment = ToolStripItemAlignment.Right, DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 150, ToolTipText = "Filter by #tag" };
             tagBox.Items.Add("All tags");
@@ -199,15 +227,17 @@ namespace StudyNotes
                 if (e.KeyCode == Keys.Escape) { searchBox.Text = ""; e.SuppressKeyPress = true; editor.Focus(); }
                 else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; if (noteList.Items.Count > 0) { noteList.Focus(); noteList.SelectedIndex = 0; } }
             };
+            tagBox.Overflow = ToolStripItemOverflow.Never;
+            searchBox.Overflow = ToolStripItemOverflow.Never;
             tools.Items.Add(tagBox);
             tools.Items.Add(searchBox);
         }
 
         Panel Header(string text, Action add, string tip)
         {
-            var p = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(10, 0, 6, 0), Tag = "panel" };
-            var l = new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Tag = "sub" };
-            var b = new Button { Text = "+", Dock = DockStyle.Right, Width = 30, Font = new Font("Segoe UI", 12f, FontStyle.Bold), FlatStyle = FlatStyle.Flat, Margin = new Padding(0) };
+            var p = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(14, 4, 8, 2), Tag = "sidebar" };
+            var l = new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.UiFont(8.25f, FontStyle.Bold), Tag = "sub" };
+            var b = new Button { Text = "+", Dock = DockStyle.Right, Width = 30, Font = Theme.UiFont(13f), FlatStyle = FlatStyle.Flat, Margin = new Padding(0) };
             b.FlatAppearance.BorderSize = 0;
             new ToolTip().SetToolTip(b, tip);
             b.Click += (s, e) => add();
@@ -219,20 +249,25 @@ namespace StudyNotes
         {
             split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 1 };
             leftSplit = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 1 };
+            split.Panel1.Tag = leftSplit.Panel1.Tag = leftSplit.Panel2.Tag = "sidebar";
 
-            subjectList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false };
+            subjectList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Tag = "sidebar" };
             subjectList.ItemHeight = (int)(Font.Height * 2.3);
             subjectList.DrawItem += DrawSubject;
             subjectList.SelectedIndexChanged += SubjectSelected;
             subjectList.MouseDown += (s, e) => { if (e.Button == MouseButtons.Right) { int i = subjectList.IndexFromPoint(e.Location); if (i >= 0) subjectList.SelectedIndex = i; } };
             subjectList.DoubleClick += (s, e) => RenameSubject();
+            subjectList.MouseMove += (s, e) => SetHover(subjectList, ref hoverSubject, subjectList.IndexFromPoint(e.Location));
+            subjectList.MouseLeave += (s, e) => SetHover(subjectList, ref hoverSubject, -1);
             subjectList.KeyDown += (s, e) => { if (e.KeyCode == Keys.F2) RenameSubject(); else if (e.KeyCode == Keys.Delete) DeleteSubject(); };
 
-            noteList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false };
+            noteList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Tag = "sidebar" };
             noteList.ItemHeight = (int)(Font.Height * 3.4);
             noteList.DrawItem += DrawNote;
             noteList.SelectedIndexChanged += NoteSelected;
             noteList.MouseDown += (s, e) => { if (e.Button == MouseButtons.Right) { int i = noteList.IndexFromPoint(e.Location); if (i >= 0) noteList.SelectedIndex = i; } };
+            noteList.MouseMove += (s, e) => SetHover(noteList, ref hoverNote, noteList.IndexFromPoint(e.Location));
+            noteList.MouseLeave += (s, e) => SetHover(noteList, ref hoverNote, -1);
             noteList.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Delete) DeleteNote();
@@ -244,14 +279,18 @@ namespace StudyNotes
             noteList.ContextMenuStrip = noteMenu;
 
             leftSplit.Panel1.Controls.Add(subjectList);
-            leftSplit.Panel1.Controls.Add(Header("SUBJECTS", NewSubject, "New subject (Ctrl+Shift+N)"));
+            subjectHeader = Header("SUBJECTS", NewSubject, "New subject (Ctrl+Shift+N)");
+            leftSplit.Panel1.Controls.Add(subjectHeader);
             leftSplit.Panel2.Controls.Add(noteList);
-            leftSplit.Panel2.Controls.Add(Header("NOTES", NewNote, "New note (Ctrl+N)"));
+            noteHeader = Header("NOTES", NewNote, "New note (Ctrl+N)");
+            leftSplit.Panel2.Controls.Add(noteHeader);
             split.Panel1.Controls.Add(leftSplit);
 
             // editor side
-            var editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(36, 10, 30, 10), Tag = "input" };
-            titleBox = new TextBox { Dock = DockStyle.Top, BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 20f, FontStyle.Bold) };
+            editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 20, 0, 8), Tag = "input" };
+            headPanel = new Panel { Dock = DockStyle.Top, Height = 80, Tag = "input" };
+            titleBox = new TextBox { Dock = DockStyle.Top, BorderStyle = BorderStyle.None, Font = Theme.TitleFont };
+            Theme.KeepFont.Add(titleBox);
             titleBox.TextChanged += (s, e) =>
             {
                 if (loading || curNote == null) return;
@@ -270,16 +309,19 @@ namespace StudyNotes
             editor.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             emptyHint = new Label
             {
-                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = new Font("Segoe UI", 12f),
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f),
                 Text = "No note selected.\n\nCreate one with the + next to NOTES, or press Ctrl+N."
             };
-            var gap = new Panel { Dock = DockStyle.Top, Height = 6, Tag = "input" };
+            editorGap = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "input" };
+            headPanel.Controls.Add(editorGap);
+            headPanel.Controls.Add(metaLabel);
+            headPanel.Controls.Add(titleBox);
             editorHost.Controls.Add(editor);
             editorHost.Controls.Add(emptyHint);
-            editorHost.Controls.Add(gap);
-            editorHost.Controls.Add(metaLabel);
-            editorHost.Controls.Add(titleBox);
+            editorHost.Controls.Add(headPanel);
             split.Panel2.Controls.Add(editorHost);
+            editorHost.Resize += (s, e) => LayoutEditor();
+            editor.Resize += (s, e) => SetEditorRect();
         }
 
         void BuildContextMenus()
@@ -290,6 +332,7 @@ namespace StudyNotes
                 Item("New note in this subject", Keys.None, NewNote),
                 new ToolStripSeparator(),
                 Item("Rename...", Keys.None, RenameSubject, "F2"),
+                BuildColorMenu(),
                 Item("Set exam date...", Keys.None, SetExamDate),
                 Item("Clear exam date", Keys.None, () => { if (curSubject != null) { curSubject.ExamDate = null; SaveAll(); subjectList.Invalidate(); UpdateStatus(); } }),
                 new ToolStripSeparator(),
@@ -337,7 +380,7 @@ namespace StudyNotes
             left.Controls.AddRange(new Control[] { streakLabel, todayLabel, dueLabel, examLabel });
 
             var right = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Right, WrapContents = false, Tag = "panel", Margin = new Padding(0) };
-            timerLabel = new Label { AutoSize = true, Margin = new Padding(0, 6, 10, 0), Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
+            timerLabel = new Label { AutoSize = true, Margin = new Padding(0, 6, 10, 0), Font = Theme.UiFont(11f, FontStyle.Bold) };
             timerStart = new Button { Text = "Start focus", Width = 100, Height = 30, Margin = new Padding(2), Tag = "accent" };
             timerReset = new Button { Text = "Reset", Width = 64, Height = 30, Margin = new Padding(2) };
             timerSkip = new Button { Text = "Skip", Width = 56, Height = 30, Margin = new Padding(2) };
@@ -368,7 +411,7 @@ namespace StudyNotes
                 leftSplit.SplitterDistance = Math.Max(120, leftSplit.Height * 2 / 5);
             }
             catch { }
-            Theme.Apply(this);
+            ApplyAppearance();
             SetCueBanner(searchBox.TextBox, "Search all notes...");
 
             if (data.Subjects.Count == 0) CreateWelcome();
@@ -439,7 +482,7 @@ namespace StudyNotes
                     }
                     pos += plain[i].Length + 1;
                 }
-                n.Rtf = Theme.AdaptRtf(r.Rtf, false);
+                n.Rtf = Theme.ToStoredRtf(r.Rtf);
                 n.PlainText = r.Text;
             }
             data.Today();
@@ -551,68 +594,94 @@ namespace StudyNotes
 
         void DrawSubject(object sender, DrawItemEventArgs e)
         {
-            if (e.Index < 0) return;
+            if (e.Index < 0 || e.Index >= subjectList.Items.Count) return;
             var s = (Subject)subjectList.Items[e.Index];
             bool sel = (e.State & DrawItemState.Selected) != 0;
-            DrawRowBack(e, sel);
             var g = e.Graphics;
             var r = e.Bounds;
-            int pad = 12;
-            using (var f = new Font("Segoe UI", 10f, sel ? FontStyle.Bold : FontStyle.Regular))
-            using (var br = new SolidBrush(Theme.Text))
+            float k = Theme.Scale(subjectList);
+            Color back = DrawRowBack(e, sel, e.Index == hoverSubject, subjectList);
+
+            // colour dot
+            float dot = 9 * k;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(Theme.SubjectColor(s, e.Index)))
+                g.FillEllipse(b, r.Left + 18 * k, r.Top + (r.Height - dot) / 2f, dot, dot);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+
+            var days = s.DaysToExam();
+            string right = s.Notes.Count.ToString();
+            Color rc = Theme.SubText;
+            if (days.HasValue && days.Value >= 0)
             {
-                var sz = g.MeasureString(s.Name, f);
-                var days = s.DaysToExam();
-                string right = s.Notes.Count.ToString();
-                Color rc = Theme.SubText;
-                if (days.HasValue && days.Value >= 0)
-                {
-                    right = days.Value == 0 ? "exam today" : days.Value + "d to exam";
-                    rc = days.Value <= 7 ? Theme.Bad : Theme.Accent;
-                }
-                using (var sf = new Font("Segoe UI", 8.5f))
-                using (var rb = new SolidBrush(rc))
-                {
-                    var rsz = g.MeasureString(right, sf);
-                    g.DrawString(right, sf, rb, r.Right - rsz.Width - 10, r.Top + (r.Height - rsz.Height) / 2);
-                    var nameRect = new RectangleF(r.Left + pad, r.Top + (r.Height - sz.Height) / 2, r.Width - pad - rsz.Width - 20, sz.Height);
-                    g.DrawString(s.Name, f, br, nameRect, new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap });
-                }
+                right = days.Value == 0 ? "exam today" : days.Value + "d to exam";
+                rc = days.Value <= 7 ? Theme.Bad : Theme.Accent;
             }
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int rw = TextRenderer.MeasureText(g, right, fSmall, Size.Empty, flags).Width;
+            var rr = new Rectangle(r.Right - rw - (int)(16 * k), r.Top, rw, r.Height);
+            TextRenderer.DrawText(g, right, fSmall, rr, rc, back, flags);
+            int nx = r.Left + (int)(36 * k);
+            var nr = new Rectangle(nx, r.Top, rr.Left - nx - (int)(8 * k), r.Height);
+            TextRenderer.DrawText(g, s.Name, sel ? fSubjectSel : fSubject, nr, Theme.Text, back, flags | TextFormatFlags.EndEllipsis);
         }
 
         void DrawNote(object sender, DrawItemEventArgs e)
         {
-            if (e.Index < 0) return;
+            if (e.Index < 0 || e.Index >= noteList.Items.Count) return;
             var n = (Note)noteList.Items[e.Index];
             bool sel = (e.State & DrawItemState.Selected) != 0;
-            DrawRowBack(e, sel);
             var g = e.Graphics;
             var r = e.Bounds;
-            var nf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-            string preview = (n.PlainText ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
-            if (preview.Length > 160) preview = preview.Substring(0, 160);
-            string sub;
+            float k = Theme.Scale(noteList);
+            Color back = DrawRowBack(e, sel, e.Index == hoverNote, noteList);
             DateTime m;
             string when = DateTime.TryParse(n.Modified, out m) ? (m.Date == DateTime.Today ? m.ToString("h:mm tt") : m.ToString("d MMM")) : "";
-            if (Filtering) { var s = data.SubjectOf(n); sub = (s == null ? "" : s.Name) + " · " + when; }
-            else sub = when;
-            using (var tf = new Font("Segoe UI", 10f, FontStyle.Bold))
-            using (var pf = new Font("Segoe UI", 8.75f))
-            using (var tb = new SolidBrush(Theme.Text))
-            using (var pb = new SolidBrush(Theme.SubText))
+            var s = data.SubjectOf(n);
+            if (Filtering && s != null) when = s.Name + "  ·  " + when;
+
+            int x = r.Left + (int)(18 * k), w = r.Width - (int)(34 * k);
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            if (data.Settings.HidePreviews)
             {
-                float lh = r.Height / 3f;
-                g.DrawString(n.Title, tf, tb, new RectangleF(r.Left + 12, r.Top + lh * 0.25f, r.Width - 20, lh * 1.1f), nf);
-                g.DrawString(sub + (preview.Length > 0 ? "   " + preview : ""), pf, pb, new RectangleF(r.Left + 12, r.Top + lh * 1.55f, r.Width - 20, lh), nf);
+                int ww = TextRenderer.MeasureText(g, when, fSmall, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                TextRenderer.DrawText(g, when, fSmall, new Rectangle(r.Right - ww - (int)(16 * k), r.Top, ww, r.Height), Theme.SubText, back, flags | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, n.Title, fNoteTitle, new Rectangle(x, r.Top, w - ww - (int)(10 * k), r.Height), Theme.Text, back, flags | TextFormatFlags.VerticalCenter);
+                return;
             }
+            string preview = (n.PlainText ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            if (preview.Length > 160) preview = preview.Substring(0, 160);
+            int th = fNoteTitle.Height, ph = fNotePreview.Height;
+            int top = r.Top + (r.Height - th - ph - (int)(3 * k)) / 2;
+            TextRenderer.DrawText(g, n.Title, fNoteTitle, new Rectangle(x, top, w, th), Theme.Text, back, flags);
+            int y2 = top + th + (int)(3 * k);
+            int ww2 = TextRenderer.MeasureText(g, when, fNotePreview, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            TextRenderer.DrawText(g, when, fNotePreview, new Rectangle(x, y2, ww2, ph), Theme.Accent, back, flags);
+            if (preview.Length > 0)
+                TextRenderer.DrawText(g, preview, fNotePreview, new Rectangle(x + ww2 + (int)(8 * k), y2, w - ww2 - (int)(8 * k), ph), Theme.SubText, back, flags);
         }
 
-        void DrawRowBack(DrawItemEventArgs e, bool sel)
+        Color DrawRowBack(DrawItemEventArgs e, bool sel, bool hover, ListBox lb)
         {
-            var c = sel ? (Theme.Dark ? Color.FromArgb(55, 65, 95) : Color.FromArgb(220, 228, 250)) : Theme.Input;
-            using (var b = new SolidBrush(c)) e.Graphics.FillRectangle(b, e.Bounds);
-            if (sel) using (var a = new SolidBrush(Theme.Accent)) e.Graphics.FillRectangle(a, e.Bounds.Left, e.Bounds.Top, 3, e.Bounds.Height);
+            var g = e.Graphics;
+            float k = Theme.Scale(lb);
+            using (var b = new SolidBrush(Theme.Sidebar)) g.FillRectangle(b, e.Bounds);
+            if (!sel && !hover) return Theme.Sidebar;
+            var rr = new RectangleF(e.Bounds.Left + 8 * k, e.Bounds.Top + 2 * k, e.Bounds.Width - 16 * k, e.Bounds.Height - 4 * k);
+            Color c = sel ? Theme.Selection : Theme.HoverOn(Theme.Sidebar);
+            Theme.FillRound(g, rr, Theme.Radius(lb), c);
+            if (sel) Theme.FillRound(g, new RectangleF(rr.Left, rr.Top + rr.Height * 0.28f, 3 * k, rr.Height * 0.44f), 1.5f * k, Theme.Accent);
+            return c;
+        }
+
+        void SetHover(ListBox lb, ref int cur, int idx)
+        {
+            if (idx >= lb.Items.Count) idx = -1;
+            if (idx == cur) return;
+            int old = cur;
+            cur = idx;
+            if (old >= 0 && old < lb.Items.Count) lb.Invalidate(lb.GetItemRectangle(old));
+            if (idx >= 0) lb.Invalidate(lb.GetItemRectangle(idx));
         }
 
         // ───────────────────────── notes / subjects ─────────────────────────
@@ -622,7 +691,7 @@ namespace StudyNotes
             loading = true;
             curNote = n;
             bool has = n != null;
-            editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has;
+            editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
             emptyHint.Visible = !has;
             if (has)
             {
@@ -631,7 +700,7 @@ namespace StudyNotes
                 editor.ForeColor = Theme.Text;
                 if (!string.IsNullOrEmpty(n.Rtf))
                 {
-                    try { editor.Rtf = Theme.AdaptRtf(n.Rtf, Theme.Dark); }
+                    try { editor.Rtf = Theme.ToDisplayRtf(n.Rtf); }
                     catch { editor.Text = n.PlainText; }
                 }
                 else editor.Text = n.PlainText ?? "";
@@ -639,6 +708,7 @@ namespace StudyNotes
                 editor.SelectionColor = Theme.Text;
                 editor.Select(0, 0);
                 editor.ClearUndo();
+                ApplyZoom();
                 UpdateMeta();
                 data.Settings.LastNoteId = n.Id;
             }
@@ -663,7 +733,7 @@ namespace StudyNotes
             autosave.Stop();
             if (curNote == null || !dirty) return;
             dirty = false;
-            curNote.Rtf = Theme.AdaptRtf(editor.Rtf, false);
+            curNote.Rtf = Theme.ToStoredRtf(editor.Rtf);
             curNote.PlainText = editor.Text;
             curNote.Modified = DateTime.Now.ToString("s");
             data.Today().NotesEdited++;
@@ -965,18 +1035,209 @@ namespace StudyNotes
 
         void ToggleDark()
         {
-            SaveCurrent();
-            Theme.Dark = !Theme.Dark;
-            data.Settings.DarkMode = Theme.Dark;
-            darkItem.Checked = Theme.Dark;
+            var st = data.Settings;
+            Palette target;
+            if (Theme.Dark)
+            {
+                st.LastDarkTheme = Theme.P.Name;
+                target = Theme.FindPalette(st.LastLightTheme);
+                if (target == null || target.Dark) target = Theme.FindPalette("Paper");
+            }
+            else
+            {
+                st.LastLightTheme = Theme.P.Name;
+                target = Theme.FindPalette(st.LastDarkTheme);
+                if (target == null || !target.Dark) target = Theme.FindPalette("Graphite");
+            }
+            SetTheme(target);
+        }
+
+        void SetTheme(Palette p)
+        {
+            var st = data.Settings;
+            st.ThemeName = p.Name;
+            st.DarkMode = p.Dark;
+            if (p.Dark) st.LastDarkTheme = p.Name; else st.LastLightTheme = p.Name;
+            ApplyAppearance();
             Storage.Save(data);
+        }
+
+        void OpenAppearance()
+        {
+            using (var d = new AppearanceDialog(data.Settings, ApplyAppearance)) d.ShowDialog(this);
+            Storage.Save(data);
+        }
+
+        /// Re-applies every appearance setting (theme, fonts, layout) to the whole window.
+        void ApplyAppearance()
+        {
+            SaveCurrent();
+            Theme.Load(data.Settings);
+            darkItem.Checked = Theme.Dark;
+            BuildListFonts();
+            editor.Font = Theme.BodyFont;
+            titleBox.Font = Theme.TitleFont;
+            ApplyToolbar();
+            ApplyDensity();
             Theme.Apply(this);
             Theme.Apply(subjectMenu);
             Theme.Apply(noteMenu);
-            var n = curNote;
-            LoadNote(n);
+            if (quickDrop != null) { quickDrop.BackColor = Theme.DropBack; quickDrop.Renderer = tools.Renderer; quickPanel.Refresh(); }
+            LoadNote(curNote);
+            LayoutEditor();
             subjectList.Invalidate(); noteList.Invalidate();
             UpdateTimerUi();
+            UpdateStatus();
+        }
+
+        void BuildListFonts()
+        {
+            fSubject = Theme.UiFont(10f);
+            fSubjectSel = Theme.UiFont(10f, FontStyle.Bold);
+            fSmall = Theme.UiFont(8.5f);
+            fNoteTitle = Theme.UiFont(10f, FontStyle.Bold);
+            fNotePreview = Theme.UiFont(8.75f);
+        }
+
+        void ApplyToolbar()
+        {
+            float k = Theme.Scale(this);
+            int px = (int)Math.Round(16 * k);
+            string style = data.Settings.ToolbarStyle ?? "both";
+            if (!Theme.HasIcons) style = "text";
+            tools.ImageScalingSize = new Size(px, px);
+            foreach (var kv in toolInfo)
+            {
+                var b = kv.Key;
+                var info = kv.Value;
+                var oldImg = b.Image;
+                if (info.Glyph == null || style == "text")
+                {
+                    b.Image = null;
+                    b.DisplayStyle = ToolStripItemDisplayStyle.Text;
+                    b.Text = info.Text;
+                }
+                else
+                {
+                    b.Image = Theme.Glyph(info.Glyph, Theme.Text, px);
+                    bool iconOnly = style == "icons" || info.Compact;
+                    b.DisplayStyle = iconOnly ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
+                    b.Text = iconOnly ? info.Text : info.Short;
+                }
+                if (oldImg != null) oldImg.Dispose();
+            }
+        }
+
+        void ApplyDensity()
+        {
+            float k = Theme.Scale(this), d = Theme.DensityFactor;
+            subjectList.ItemHeight = Math.Min(255, (int)(fSubject.Height * 2.3f * d));
+            noteList.ItemHeight = Math.Min(255, (int)(fNoteTitle.Height * (data.Settings.HidePreviews ? 2.3f : 3.5f) * d));
+            subjectHeader.Height = noteHeader.Height = (int)(36 * k * Math.Max(0.9f, d));
+            tools.Padding = new Padding((int)(8 * k), (int)(4 * k * d), (int)(8 * k), (int)(4 * k * d));
+            searchBox.Width = (int)(190 * k);
+            tagBox.Width = (int)(130 * k);
+            foreach (ToolStripItem it in tools.Items)
+                if (it is ToolStripButton || it is ToolStripDropDownButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
+        }
+
+        int editorSide;
+
+        void LayoutEditor()
+        {
+            if (editorHost == null) return;
+            float k = Theme.Scale(this);
+            string w = data.Settings.ReadingWidth ?? "comfortable";
+            int min = (int)(44 * k);
+            int avail = editorHost.ClientSize.Width;
+            int max = w == "full" ? avail : (int)((w == "narrow" ? 640 : 820) * k);
+            editorSide = Math.Max(min, (avail - max) / 2);
+            headPanel.Padding = new Padding(editorSide, 0, editorSide, 0);
+            headPanel.Height = titleBox.PreferredHeight + metaLabel.Height + editorGap.Height;
+            SetEditorRect();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref RECT r);
+
+        /// Indents the note text inside the editor, so the scrollbar stays at the window edge.
+        void SetEditorRect()
+        {
+            if (!editor.IsHandleCreated || editor.ClientSize.Width <= 0) return;
+            int sb = editor.Width - editor.ClientSize.Width;
+            int left = editorSide + 1;
+            int right = editor.ClientSize.Width - Math.Max(0, editorSide - sb);
+            if (right - left < 120) { left = 4; right = editor.ClientSize.Width - 4; }
+            var rc = new RECT { Left = left, Top = 0, Right = right, Bottom = editor.ClientSize.Height };
+            SendMessage(editor.Handle, 0xB3 /* EM_SETRECT */, IntPtr.Zero, ref rc);
+        }
+
+        void ApplyZoom()
+        {
+            float z = Math.Max(50, data.Settings.EditorZoom) / 100f;
+            try { editor.ZoomFactor = 1f; editor.ZoomFactor = z; } catch { }
+            SetEditorRect();
+        }
+
+        /// The toolbar's Theme button: a quick picker for theme, colours and text size.
+        ToolStripDropDownButton BuildThemeButton()
+        {
+            var btn = new ToolStripDropDownButton("Theme")
+            {
+                ToolTipText = "Theme, colours and text size (Ctrl+, for all options)",
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                TextImageRelation = TextImageRelation.ImageBeforeText,
+            };
+            quickPanel = new QuickAppearancePanel(data.Settings, () => { ApplyAppearance(); Storage.Save(data); }, () =>
+            {
+                quickDrop.Close();
+                BeginInvoke((Action)OpenAppearance);
+            });
+            var host = new ToolStripControlHost(quickPanel) { Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = quickPanel.Size };
+            quickDrop = new ToolStripDropDown { Padding = Padding.Empty, AutoClose = true, DropShadowEnabled = true };
+            quickDrop.Items.Add(host);
+            quickDrop.Opening += (s, e) => quickPanel.Refresh();
+            btn.DropDown = quickDrop;
+            toolInfo[btn] = new ToolInfo { Glyph = "\uE790", Text = "Theme", Short = "Theme", Compact = false };
+            return btn;
+        }
+
+        ToolStripMenuItem BuildColorMenu()
+        {
+            var menu = new ToolStripMenuItem("Colour");
+            menu.DropDownOpening += (o, a) =>
+            {
+                if (curSubject == null) return;
+                int px = (int)Math.Round(16 * Theme.Scale(this));
+                foreach (ToolStripItem old in menu.DropDownItems) if (old.Image != null) old.Image.Dispose();
+                menu.DropDownItems.Clear();
+                menu.DropDown.ImageScalingSize = new Size(px, px);
+                var auto = new ToolStripMenuItem("Automatic") { Checked = string.IsNullOrEmpty(curSubject.Color) };
+                auto.Click += (s, e) => SetSubjectColor(null);
+                menu.DropDownItems.Add(auto);
+                menu.DropDownItems.Add(new ToolStripSeparator());
+                foreach (var sw in Theme.Swatches)
+                {
+                    var nc = sw;
+                    var mi = new ToolStripMenuItem(nc.Name, Theme.Dot(Theme.Readable(nc.Color, Theme.Sidebar, 2.2), px))
+                    {
+                        Checked = string.Equals(curSubject.Color, Theme.ToHex(nc.Color), StringComparison.OrdinalIgnoreCase)
+                    };
+                    mi.Click += (s, e) => SetSubjectColor(Theme.ToHex(nc.Color));
+                    menu.DropDownItems.Add(mi);
+                }
+                Theme.Apply(subjectMenu);
+            };
+            menu.DropDownItems.Add("(colours)");
+            return menu;
+        }
+
+        void SetSubjectColor(string hex)
+        {
+            if (curSubject == null) return;
+            curSubject.Color = hex;
+            SaveAll();
+            subjectList.Invalidate();
         }
 
         // ───────────────────────── status bar ─────────────────────────
@@ -1127,7 +1388,7 @@ namespace StudyNotes
                 try
                 {
                     string ext = Path.GetExtension(d.FileName).ToLowerInvariant();
-                    if (ext == ".rtf") File.WriteAllText(d.FileName, Theme.AdaptRtf(editor.Rtf, false), Encoding.ASCII);
+                    if (ext == ".rtf") File.WriteAllText(d.FileName, Theme.ToStoredRtf(editor.Rtf), Encoding.ASCII);
                     else if (ext == ".txt") File.WriteAllText(d.FileName, curNote.Title + Environment.NewLine + Environment.NewLine + editor.Text.Replace("\n", Environment.NewLine), Encoding.UTF8);
                     else PdfExport.Write(d.FileName, curNote.Title, editor.Text);
                     if (MessageBox.Show(this, "Exported to:\n" + d.FileName + "\n\nOpen it now?", "Export complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
@@ -1162,7 +1423,7 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 - Pomodoro timer (F5): bottom-right corner. 25 minutes of focus, then a break.
 - Exam countdown: right-click a subject and choose Set exam date.
 - Stats (Ctrl+Shift+S): your streak, study time and cards mastered.
-- Dark mode: Ctrl+D.  All shortcuts: F1.
+- Make it yours: View > Customize appearance (Ctrl+,) for themes, colours and fonts. Ctrl+D switches light/dark. All shortcuts: F1.
 #welcome";
 
         const string ShortcutsText =
@@ -1199,7 +1460,8 @@ IN QUIZ
   Enter               Check answer / next question
 
 VIEW
-  Ctrl+D              Dark mode
+  Ctrl+,              Customize appearance (themes, colours, fonts, layout)
+  Ctrl+D              Switch between your light and dark theme
   F1                  This list";
 
         const string FlashcardHelp =

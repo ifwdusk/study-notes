@@ -23,19 +23,22 @@ namespace StudyNotes
         public const string RepoName = "study-notes";
         const string UserAgent = "StudyNotes-Updater";
 
-        public static Version CurrentVersion
+        /// This copy's version, e.g. 1.2 or 1.2 beta 3 (from AssemblyInformationalVersion in Program.cs).
+        public static AppVersion CurrentVersion
         {
             get
             {
-                var v = Assembly.GetExecutingAssembly().GetName().Version;
-                return new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
+                var asm = Assembly.GetExecutingAssembly();
+                var info = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(asm, typeof(AssemblyInformationalVersionAttribute));
+                var parsed = info == null ? null : AppVersion.Parse(info.InformationalVersion);
+                return parsed ?? new AppVersion(asm.GetName().Version, 0);
             }
         }
 
-        public static string VersionText(Version v)
-        {
-            return v.Build > 0 ? v.ToString(3) : v.ToString(2);
-        }
+        /// Beta copies only ever update to newer betas; stable copies only to newer stable releases.
+        public static bool IsBetaBuild { get { return CurrentVersion.IsBeta; } }
+
+        public static string VersionText(AppVersion v) { return v == null ? "?" : v.ToString(); }
 
         // ─────────── GitHub API model ───────────
 
@@ -50,7 +53,7 @@ namespace StudyNotes
             [DataMember(Name = "prerelease")] public bool Prerelease;
             [DataMember(Name = "assets")] public List<Asset> Assets;
 
-            public Version Version { get { return ParseVersion(TagName); } }
+            public AppVersion Version { get { return AppVersion.Parse(TagName); } }
 
             public Asset ExeAsset
             {
@@ -71,17 +74,6 @@ namespace StudyNotes
             [DataMember(Name = "digest")] public string Digest; // "sha256:<hex>"
         }
 
-        public static Version ParseVersion(string tag)
-        {
-            if (string.IsNullOrEmpty(tag)) return null;
-            var s = tag.Trim().TrimStart('v', 'V');
-            int cut = s.IndexOfAny(new[] { '-', '+', ' ' });
-            if (cut >= 0) s = s.Substring(0, cut);
-            if (!s.Contains(".")) s += ".0";
-            Version v;
-            if (!Version.TryParse(s, out v)) return null;
-            return new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
-        }
 
         // ─────────── checking ───────────
 
@@ -92,6 +84,26 @@ namespace StudyNotes
             wc.Headers[HttpRequestHeader.UserAgent] = UserAgent;
             wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
             return wc;
+        }
+
+        /// The newest beta (a GitHub pre-release with a "-beta.N" tag), or null if there is none.
+        public static Task<Release> GetLatestBetaAsync()
+        {
+            return Task.Run(() =>
+            {
+                string url = "https://api.github.com/repos/" + RepoOwner + "/" + RepoName + "/releases?per_page=50";
+                using (var wc = MakeClient())
+                {
+                    var bytes = wc.DownloadData(url);
+                    List<Release> all;
+                    using (var ms = new MemoryStream(bytes))
+                        all = (List<Release>)new DataContractJsonSerializer(typeof(List<Release>)).ReadObject(ms);
+                    return (all ?? new List<Release>())
+                        .Where(r => !r.Draft && r.Prerelease && r.Version != null && r.Version.IsBeta)
+                        .OrderByDescending(r => r.Version)
+                        .FirstOrDefault();
+                }
+            });
         }
 
         public static Task<Release> GetLatestAsync()
@@ -113,7 +125,8 @@ namespace StudyNotes
         public static async void Check(MainFormHost host, bool quiet)
         {
             Release rel;
-            try { rel = await GetLatestAsync(); }
+            bool beta = IsBetaBuild;
+            try { rel = beta ? await GetLatestBetaAsync() : await GetLatestAsync(); }
             catch (Exception ex)
             {
                 if (!quiet)
@@ -130,11 +143,12 @@ namespace StudyNotes
             if (host.Owner.IsDisposed) return;
 
             var latest = rel == null ? null : rel.Version;
-            bool newer = latest != null && !rel.Draft && !rel.Prerelease && latest > CurrentVersion;
+            bool rightChannel = rel != null && !rel.Draft && (beta ? rel.Prerelease && latest != null && latest.IsBeta : !rel.Prerelease);
+            bool newer = rightChannel && latest != null && latest > CurrentVersion;
             if (!newer)
             {
                 if (!quiet)
-                    MessageBox.Show(host.Owner, "You have the latest version (" + VersionText(CurrentVersion) + ").",
+                    MessageBox.Show(host.Owner, "You have the latest " + (beta ? "beta" : "version") + " (" + VersionText(CurrentVersion) + ").",
                         "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -257,7 +271,7 @@ namespace StudyNotes
             string ver = Updater.VersionText(rel.Version);
             Text = "What's New in Study Notes " + ver;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             Size = new Size(620, 520);
             MinimumSize = new Size(480, 360);
             MinimizeBox = false;
@@ -267,10 +281,10 @@ namespace StudyNotes
             {
                 Dock = DockStyle.Top, AutoSize = false, Height = 64, Padding = new Padding(16, 14, 16, 0),
                 Text = "Study Notes " + ver + " is available. You have " + Updater.VersionText(Updater.CurrentVersion) + ".",
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold)
+                Font = Theme.UiFont(12f, FontStyle.Bold)
             };
             string notes = string.IsNullOrWhiteSpace(rel.Body) ? "No release notes were provided." : CleanMarkdown(rel.Body);
-            var box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Text = notes, Font = new Font("Segoe UI", 10.5f), DetectUrls = true };
+            var box = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, Text = notes, Font = Theme.UiFont(10.5f), DetectUrls = true };
             box.LinkClicked += (s, e) => Updater.OpenUrl(e.LinkText);
             var pad = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 4, 16, 8) };
             pad.Controls.Add(box);
@@ -326,7 +340,7 @@ namespace StudyNotes
             MaximizeBox = MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            Font = new Font("Segoe UI", 10f);
+            Font = Theme.UiFont(10f);
             ClientSize = new Size(440, 140);
 
             status = new Label { Left = 16, Top = 16, Width = 408, Height = 24, Text = "Downloading " + a.Name + "..." };
@@ -390,6 +404,60 @@ namespace StudyNotes
         {
             MessageBox.Show(this, "The update couldn't be downloaded:\n\n" + msg, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.Abort;
+        }
+    }
+
+    /// A version number with an optional beta number: 1.2, 1.2 beta 3 (tag v1.2-beta.3).
+    public class AppVersion : IComparable<AppVersion>
+    {
+        public readonly Version Number;
+        public readonly int Beta;   // 0 for a stable release
+        public bool IsBeta { get { return Beta > 0; } }
+
+        public AppVersion(Version v, int beta)
+        {
+            Number = new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
+            Beta = Math.Max(0, beta);
+        }
+
+        /// Accepts "v1.2", "1.2.0", "v1.2-beta.3", "1.2.0-beta3". Returns null if it can't.
+        public static AppVersion Parse(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            s = s.Trim().TrimStart('v', 'V');
+            string num = s, suffix = "";
+            int cut = s.IndexOfAny(new[] { '-', '+', ' ' });
+            if (cut >= 0) { num = s.Substring(0, cut); suffix = s.Substring(cut + 1).ToLowerInvariant(); }
+            if (!num.Contains(".")) num += ".0";
+            Version v;
+            if (!Version.TryParse(num, out v)) return null;
+            int beta = 0;
+            if (suffix.StartsWith("beta"))
+            {
+                string digits = new string(suffix.Substring(4).Where(char.IsDigit).ToArray());
+                if (!int.TryParse(digits, out beta) || beta < 1) beta = 1;
+            }
+            else if (suffix.Length > 0 && !suffix.StartsWith("+")) return null; // other pre-release kinds aren't used
+            return new AppVersion(v, beta);
+        }
+
+        public int CompareTo(AppVersion o)
+        {
+            if (o == null) return 1;
+            int c = Number.CompareTo(o.Number);
+            if (c != 0) return c;
+            // a stable release comes after all of its betas
+            int a = IsBeta ? Beta : int.MaxValue, b = o.IsBeta ? o.Beta : int.MaxValue;
+            return a.CompareTo(b);
+        }
+
+        public static bool operator >(AppVersion a, AppVersion b) { return a != null && a.CompareTo(b) > 0; }
+        public static bool operator <(AppVersion a, AppVersion b) { return b != null && b.CompareTo(a) > 0; }
+
+        public override string ToString()
+        {
+            string n = Number.Build > 0 ? Number.ToString(3) : Number.ToString(2);
+            return IsBeta ? n + " beta " + Beta : n;
         }
     }
 }
