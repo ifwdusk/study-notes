@@ -320,8 +320,6 @@ namespace StudyNotes
             tools.Items.Add(Tool("Review", "Review due flashcards (Ctrl+R)", () => OpenReview(null), FontStyle.Regular, "\uE7BE"));
             tools.Items.Add(Tool("Quiz", "Quiz yourself (Ctrl+Q)", () => OpenQuiz(null), FontStyle.Regular, "\uE897"));
             tools.Items.Add(Tool("Self-test", "Hide answers in this note and reveal them (Ctrl+T)", OpenSelfTest, FontStyle.Regular, "\uE890"));
-            tools.Items.Add(Tool("Stats", "Study stats (Ctrl+Shift+S)", OpenStats, FontStyle.Regular, "\uE9D2"));
-            tools.Items.Add(Tool("Calendar", "Exams and study plan (Ctrl+Shift+D)", OpenCalendar, FontStyle.Regular, "\uE787"));
 
             tagBox = new ToolStripComboBox { Alignment = ToolStripItemAlignment.Right, DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 150, ToolTipText = "Filter by #tag" };
             tagBox.Items.Add("All tags");
@@ -495,7 +493,15 @@ namespace StudyNotes
             Func<Label> mk = () => new Label { AutoSize = true, Margin = new Padding(0, 9, 22, 0) };
             streakLabel = mk(); todayLabel = mk(); dueLabel = mk(); examLabel = mk();
             dueLabel.Cursor = Cursors.Hand; dueLabel.Click += (s, e) => OpenReview(null);
-            left.Controls.AddRange(new Control[] { streakLabel, todayLabel, dueLabel, examLabel });
+            streakLabel.Cursor = Cursors.Hand; streakLabel.Click += (s, e) => OpenStats();
+            // the calendar is an icon at the far left; the streak opens the stats
+            var calendar = Theme.HasIcons
+                ? new Label { Text = "\uE787", Font = new Font(Theme.IconFamily, 13f), AutoSize = true, Margin = new Padding(0, 7, 16, 0), Cursor = Cursors.Hand }
+                : new Label { Text = "Calendar", AutoSize = true, Margin = new Padding(0, 9, 22, 0), Cursor = Cursors.Hand };
+            calendar.Click += (s, e) => OpenCalendar();
+            calendar.MouseEnter += (s, e) => calendar.ForeColor = Theme.Accent;
+            calendar.MouseLeave += (s, e) => calendar.ForeColor = Theme.Text;
+            left.Controls.AddRange(new Control[] { calendar, streakLabel, todayLabel, dueLabel, examLabel });
 
             var right = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Right, WrapContents = false, Tag = "panel", Margin = new Padding(0) };
             timerLabel = new Label { AutoSize = true, Margin = new Padding(0, 6, 10, 0), Font = Theme.UiFont(11f, FontStyle.Bold) };
@@ -507,6 +513,8 @@ namespace StudyNotes
             tt.SetToolTip(timerReset, "Reset the timer (Shift+F5)");
             tt.SetToolTip(timerSkip, "Skip to the next focus/break period");
             tt.SetToolTip(timerLabel, "Right-click to change timer lengths");
+            tt.SetToolTip(calendar, "Calendar: exams, homework and study plan (Ctrl+Shift+D)");
+            tt.SetToolTip(streakLabel, "Study stats (Ctrl+Shift+S)");
             timerStart.Click += (s, e) => ToggleTimer();
             timerReset.Click += (s, e) => ResetTimer();
             timerSkip.Click += (s, e) => EndPhase(true);
@@ -2168,8 +2176,8 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 - Quiz (Ctrl+Q): multiple choice or type-the-answer, using your flashcards.
 - Self-test (Ctrl+T): covers the answers in the current note. Click a grey block to reveal it.
 - Pomodoro timer (F5): bottom-right corner. 25 minutes of focus, then a break.
-- Exams and study plan: open the Calendar (Ctrl+Shift+D) and add your exam dates. Review sessions are planned for you in the days before each one.
-- Stats (Ctrl+Shift+S): your streak, study time and cards mastered.
+- Exams, homework and study plan: open the Calendar (the calendar icon at the bottom left, or Ctrl+Shift+D) and add your dates. Review sessions are planned for you in the days before each one.
+- Stats (click your streak at the bottom left, or Ctrl+Shift+S): your streak, study time and cards mastered.
 - Make it yours: View > Customize appearance (Ctrl+,) for themes, colours and fonts. Ctrl+D switches light/dark. All shortcuts: F1.
 #welcome";
 
