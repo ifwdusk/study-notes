@@ -2,6 +2,8 @@
 
 A note-taking and study app for Windows (C#, WinForms, .NET Framework 4.8).
 
+**[Download Study Notes](downloads/)**: the .exe or a .zip of any version. Every version offers to update itself to the latest one.
+
 ## Build
 With the .NET SDK:
 
@@ -23,9 +25,12 @@ Help > Check for updates does the same on demand.
 
 To publish a new version:
 1. Bump AssemblyVersion and AssemblyFileVersion in src/Program.cs.
-2. Build, then create a release whose tag is the version, with StudyNotes.exe attached:
+2. Build, then create a release whose tag is the version, with StudyNotes.exe attached.
 
-       gh release create v1.2 out/StudyNotes.exe --title "Study Notes 1.2" --notes-file notes.md
+publish.ps1 does all of this, and also adds the .exe and a .zip to downloads/v1.2/
+and updates the download page:
+
+    powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -NotesFile notes.md
 
 ## Code layout
 - src/Program.cs: startup, single-instance check, version number
@@ -39,4 +44,6 @@ To publish a new version:
 - src/Theme.cs: light/dark theme
 - src/PdfExport.cs: PDF export
 - build.ps1: Windows build without the .NET SDK
+- publish.ps1: publish a new version (release + downloads folder)
+- downloads/: the .exe and .zip of every version, for direct download
 - build.sh: the Linux/Mono build used originally (not needed on Windows)
