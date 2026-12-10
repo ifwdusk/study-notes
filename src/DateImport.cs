@@ -272,7 +272,7 @@ namespace StudyNotes
     {
         readonly AppData data;
         readonly TextBox textBox;
-        readonly ComboBox subjectBox;
+        readonly PickBox subjectBox;
         readonly DataGridView grid;
         readonly Label status;
         readonly Button ok;
@@ -323,9 +323,7 @@ namespace StudyNotes
             var open = Theme.MakeButton("Open file...", false, 110);
             open.Click += (s, e) => OpenFile();
             var subjectLabel = new Label { Text = "Subject when a line doesn't name one:", AutoSize = true, Margin = new Padding(18, 9, 6, 0) };
-            subjectBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Margin = new Padding(0, 5, 0, 0) };
-            subjectBox.FormattingEnabled = true;
-            subjectBox.Format += (o, e) => { var sub = e.ListItem as Subject; if (sub != null) e.Value = sub.Name; };
+            subjectBox = new PickBox { Width = 200, Margin = new Padding(0, 2, 0, 0) };
             foreach (var s in data.Subjects) subjectBox.Items.Add(s);
             subjectBox.SelectedIndex = 0;
             subjectBox.SelectedIndexChanged += (s, e) => FillGrid();
@@ -341,12 +339,16 @@ namespace StudyNotes
             grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Add", FillWeight = 8 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Date", ReadOnly = true, FillWeight = 20 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "What", FillWeight = 40 });
-            var kind = new DataGridViewComboBoxColumn { HeaderText = "Type", FillWeight = 16 };
-            kind.Items.AddRange(ExamText, HomeworkText);
-            grid.Columns.Add(kind);
-            var subj = new DataGridViewComboBoxColumn { HeaderText = "Subject", FillWeight = 22 };
-            foreach (var s in data.Subjects) subj.Items.Add(s.Name);
-            grid.Columns.Add(subj);
+            // Type and Subject are picked from a themed list (PickCell), not the grid's stock drop-down
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Type", FillWeight = 16, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subject", FillWeight = 22, ReadOnly = true });
+            grid.CellClick += (s, e) => { if (e.RowIndex >= 0 && (e.ColumnIndex == 3 || e.ColumnIndex == 4)) PickCell(e.RowIndex, e.ColumnIndex); };
+            grid.KeyDown += (s, e) =>
+            {
+                var c = grid.CurrentCell;
+                if (c == null || (c.ColumnIndex != 3 && c.ColumnIndex != 4) || grid.IsCurrentCellInEditMode) return;
+                if (e.KeyCode == Keys.F2 || e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { PickCell(c.RowIndex, c.ColumnIndex); e.Handled = true; }
+            };
             grid.RowTemplate.Height = (int)(28 * Theme.Scale(this));
             grid.CurrentCellDirtyStateChanged += (s, e) => { if (grid.IsCurrentCellDirty) grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             grid.CellValueChanged += (s, e) => UpdateStatus();
@@ -368,7 +370,7 @@ namespace StudyNotes
             CancelButton = cancel;
 
             layout.Controls.Add(help, 0, 0);
-            layout.Controls.Add(textBox, 0, 1);
+            layout.Controls.Add(TextField.Wrap(textBox), 0, 1);
             layout.Controls.Add(bar, 0, 2);
             layout.Controls.Add(grid, 0, 3);
             layout.Controls.Add(status, 0, 4);
@@ -408,6 +410,32 @@ namespace StudyNotes
                     FindInText();
                 }
             }
+        }
+
+        PopupList cellPopup;
+        int popupRow, popupCol;
+        List<object> popupItems;
+
+        // the list for a Type or Subject cell
+        void PickCell(int row, int col)
+        {
+            if (row < 0 || row >= grid.Rows.Count) return;
+            if (cellPopup == null)
+            {
+                cellPopup = new PopupList();
+                Disposed += (o, e) => cellPopup.Dispose();
+                cellPopup.Picked += i =>
+                {
+                    if (popupRow < grid.Rows.Count && i >= 0 && i < popupItems.Count) grid.Rows[popupRow].Cells[popupCol].Value = (string)popupItems[i];
+                };
+            }
+            popupRow = row; popupCol = col;
+            popupItems = col == 3 ? new List<object> { ExamText, HomeworkText } : data.Subjects.Select(x => (object)x.Name).ToList();
+            int sel = popupItems.IndexOf(Convert.ToString(grid.Rows[row].Cells[col].Value));
+            var r = grid.GetCellDisplayRectangle(col, row, false);
+            float k = Theme.Scale(this);
+            cellPopup.Fill(popupItems, sel, Math.Max(r.Width, (int)(160 * k)), (int)(30 * k), 10);
+            cellPopup.Show(grid, new Point(r.Left, r.Bottom));
         }
 
         Subject DefaultSubject { get { return subjectBox.SelectedItem as Subject ?? data.Subjects[0]; } }

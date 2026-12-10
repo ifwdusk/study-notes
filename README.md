@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->**[Try the beta: 1.6 beta 4](https://github.com/ifwdusk/study-notes/releases/tag/v1.6-beta.4)**: new features early, maybe with rough edges.<!-- /beta -->
+<!-- beta -->_No beta right now._<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -15,7 +15,8 @@ Click **More info**, then **Run anyway**.
 
 ## What it does
 
-- **Notes** organised by subject, with text colours, highlights in six colours, and small comments under any line
+- **Home page** with today's study time, your streak, cards due, upcoming exams, recent and pinned notes and a scratchpad; customize which cards it shows
+- **Notes** organised by subject and topic in one sidebar, with text colours, highlights in six colours, and small comments under any line
 - **Pictures** (paste or drag them in) and **checklists** you tick off
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
 - **Flashcards** written right in your notes (`term :: answer` or `{{cloze}}`), reviewed with spaced repetition
@@ -24,11 +25,12 @@ Click **More info**, then **Run anyway**.
 - **Mistake journal**: every wrong answer saved with why you got it wrong, so you can practise those cards
 - **Calendar** with your exams and homework, a **study plan** that spreads review over the weeks before each exam, and export to Google Calendar, Outlook or Apple Calendar
 - **Import dates** from a syllabus or school calendar
-- **Pomodoro timer** for focused study sessions
+- **Pomodoro timer** for focused study sessions, with your own lengths for focus and breaks
 - **Export** your notes to PDF
 - **Back up** everything to one file, and restore it on another PC
 - **Themes**: 9 light and dark themes, accent colours, fonts and text size
   (Theme button on the toolbar, or Ctrl+, for everything)
+- **One window**: everything opens as a page or card inside the app, with smooth animations
 
 ## Updates
 

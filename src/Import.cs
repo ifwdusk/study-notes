@@ -472,7 +472,7 @@ namespace StudyNotes
     /// Paste or open flashcards from Quizlet or Anki.
     public class ImportCardsDialog : BaseDialog
     {
-        readonly ComboBox subjectBox, sepBox;
+        readonly PickBox subjectBox, sepBox;
         readonly TextBox titleBox, textBox;
         readonly Label status;
         CardImport.Result result;
@@ -498,23 +498,23 @@ namespace StudyNotes
             open.Click += (s, e) => OpenFile();
             var textRow = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
             textBox.Dock = DockStyle.Top;
-            textRow.Controls.Add(textBox);
+            textRow.Controls.Add(TextField.Wrap(textBox));
             textRow.Controls.Add(open);
             AddRow("Cards:", textRow);
 
-            sepBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+            sepBox = new PickBox { Width = 200 };
             sepBox.Items.AddRange(CardImport.SeparatorNames);
             sepBox.SelectedIndex = 0;
             sepBox.SelectedIndexChanged += (s, e) => Reparse();
             AddRow("Between term and answer:", sepBox);
 
-            subjectBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+            subjectBox = new PickBox { Width = 260 };
             foreach (var s in subjects) subjectBox.Items.Add(s);
             subjectBox.SelectedItem = current ?? subjects.FirstOrDefault();
             AddRow("Add to subject:", subjectBox);
 
             titleBox = new TextBox { Text = "Imported flashcards", Width = 260 };
-            AddRow("Note title:", titleBox);
+            AddRow("Note title:", TextField.Wrap(titleBox));
 
             status = new Label { AutoSize = true, Margin = new Padding(0, 6, 0, 0), Tag = "sub" };
             Body.Controls.Add(status);
@@ -567,10 +567,10 @@ namespace StudyNotes
             Body.Controls.Add(help);
             Body.SetColumnSpan(help, 2);
             textBox = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true, Height = 280, Text = text.Replace("\n", "\r\n"), Font = Theme.UiFont(10f) };
-            AddRow("Text:", textBox);
+            AddRow("Text:", TextField.Wrap(textBox));
             Shown += (s, e) => { textBox.Focus(); textBox.Select(0, 0); };
             titleBox = new TextBox { Text = title, Width = 260 };
-            AddRow("Note title:", titleBox);
+            AddRow("Note title:", TextField.Wrap(titleBox));
             keepPhotos = new CheckBox { Text = photos == 1 ? "Add the photo to the note too" : "Add the photos to the note too", Checked = true, AutoSize = true };
             AddRow("", keepPhotos);
             ResumeLayout(false);

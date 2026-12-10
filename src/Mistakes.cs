@@ -102,7 +102,7 @@ namespace StudyNotes
         readonly AppData data;
         readonly Action save;
         readonly Action<List<Card>> practise;
-        readonly ComboBox subjectBox, reasonBox, periodBox;
+        readonly PickBox subjectBox, reasonBox, periodBox;
         readonly Label summary;
         readonly DataGridView grid;
         readonly Button practiseBtn;
@@ -128,8 +128,6 @@ namespace StudyNotes
             subjectBox = Combo(200);
             subjectBox.Items.Add("All subjects");
             foreach (var s in d.Subjects) subjectBox.Items.Add(s);
-            subjectBox.FormattingEnabled = true;
-            subjectBox.Format += (o, e) => { var sub = e.ListItem as Subject; if (sub != null) e.Value = sub.Name; };
             subjectBox.SelectedIndex = 0;
             reasonBox = Combo(190);
             reasonBox.Items.Add(AnyReason);
@@ -154,22 +152,23 @@ namespace StudyNotes
             grid.CellClick += (s, e) =>
             {
                 if (e.RowIndex < 0 || (e.ColumnIndex != 5 && e.ColumnIndex != 6)) return;
-                grid.BeginEdit(true);
-                var combo = grid.EditingControl as ComboBox;
-                if (combo != null) combo.DroppedDown = true;
+                if (e.ColumnIndex == 5) PickReason(e.RowIndex);
+                else grid.BeginEdit(true);
+            };
+            grid.KeyDown += (s, e) =>
+            {
+                if (grid.CurrentCell == null || grid.CurrentCell.ColumnIndex != 5 || grid.IsCurrentCellInEditMode) return;
+                if (e.KeyCode == Keys.F2 || e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) { PickReason(grid.CurrentCell.RowIndex); e.Handled = true; }
             };
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "When", ReadOnly = true, FillWeight = 13 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subject", ReadOnly = true, FillWeight = 11 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Question", ReadOnly = true, FillWeight = 22 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Answer", ReadOnly = true, FillWeight = 16 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "You said", ReadOnly = true, FillWeight = 12 });
-            var why = new DataGridViewComboBoxColumn { HeaderText = "Why", FillWeight = 15 };
-            why.Items.Add("");
-            why.Items.AddRange(Mistake.Reasons);
-            grid.Columns.Add(why);
+            // picked from a themed list (PickReason), not the grid's stock drop-down
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Why", FillWeight = 15, ReadOnly = true });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Note", FillWeight = 18 });
             grid.RowTemplate.Height = (int)(28 * Theme.Scale(this));
-            grid.CurrentCellDirtyStateChanged += (s, e) => { if (grid.IsCurrentCellDirty && grid.CurrentCell is DataGridViewComboBoxCell) grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             grid.CellValueChanged += CellChanged;
             grid.UserDeletingRow += (s, e) =>
             {
@@ -202,7 +201,7 @@ namespace StudyNotes
             ResumeLayout(false);
         }
 
-        static ComboBox Combo(int w) { return new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = w, Margin = new Padding(0, 0, 10, 0) }; }
+        static PickBox Combo(int w) { return new PickBox { Width = w, Margin = new Padding(0, 0, 10, 0) }; }
 
         static DateTime When(Mistake m)
         {
@@ -265,6 +264,32 @@ namespace StudyNotes
         }
 
         static string Trim(string s) { s = (s ?? "").Replace("\n", " "); return s.Length > 40 ? s.Substring(0, 40) + "…" : s; }
+
+        PopupList reasonPopup;
+        int reasonRow = -1;
+
+        void PickReason(int row)
+        {
+            if (row < 0 || row >= grid.Rows.Count) return;
+            if (reasonPopup == null)
+            {
+                reasonPopup = new PopupList();
+                Disposed += (o, e) => reasonPopup.Dispose();
+                reasonPopup.Picked += i =>
+                {
+                    if (reasonRow >= 0 && reasonRow < grid.Rows.Count) grid.Rows[reasonRow].Cells[5].Value = i == 0 ? "" : Mistake.Reasons[i - 1];
+                };
+            }
+            reasonRow = row;
+            var items = new List<object> { "No reason" };
+            items.AddRange(Mistake.Reasons);
+            string cur = Convert.ToString(grid.Rows[row].Cells[5].Value);
+            int sel = string.IsNullOrEmpty(cur) ? 0 : Array.IndexOf(Mistake.Reasons, cur) + 1;
+            var r = grid.GetCellDisplayRectangle(5, row, false);
+            float k = Theme.Scale(this);
+            reasonPopup.Fill(items, sel, Math.Max(r.Width, (int)(200 * k)), (int)(30 * k), 8);
+            reasonPopup.Show(grid, new Point(r.Left, r.Bottom));
+        }
 
         void CellChanged(object sender, DataGridViewCellEventArgs e)
         {

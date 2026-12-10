@@ -141,9 +141,9 @@ namespace StudyNotes
     /// Add or change an exam, or a piece of homework.
     public class ExamDialog : BaseDialog
     {
-        readonly ComboBox subjectBox;
+        readonly PickBox subjectBox;
         readonly TextBox nameBox;
-        readonly DateTimePicker picker;
+        readonly DateBox picker;
 
         public Subject Subject { get { return subjectBox.SelectedItem as Subject; } }
         readonly string defaultName;
@@ -153,15 +153,13 @@ namespace StudyNotes
         public ExamDialog(string title, IList<Subject> subjects, Subject subject, string name, DateTime date, bool homework = false) : base(title, 380)
         {
             defaultName = homework ? "Homework" : "Exam";
-            subjectBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
-            subjectBox.FormattingEnabled = true;
-            subjectBox.Format += (o, e) => { var sub = e.ListItem as Subject; if (sub != null) e.Value = sub.Name; };
+            subjectBox = new PickBox { Width = 240 };
             foreach (var s in subjects) subjectBox.Items.Add(s);
             subjectBox.SelectedItem = subject ?? subjects.FirstOrDefault();
             AddRow("Subject:", subjectBox);
             nameBox = new TextBox { Text = name ?? defaultName, Width = 240 };
-            AddRow("Name:", nameBox);
-            picker = new DateTimePicker { Format = DateTimePickerFormat.Long, Value = date, Width = 240 };
+            AddRow("Name:", TextField.Wrap(nameBox));
+            picker = new DateBox { Value = date, Width = 240 };
             AddRow(homework ? "Due:" : "Date:", picker);
             var hint = new Label { Text = homework ? "For example Essay, Worksheet 4 or Lab report." : "For example Midterm, Final or Quiz 3.", AutoSize = true, Tag = "sub", Margin = new Padding(0, 2, 0, 0) };
             AddRow("", hint);

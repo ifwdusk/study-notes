@@ -52,6 +52,10 @@ namespace StudyNotes
             var main = FindMain(owner);
             if (main == null) return f.ShowDialog(owner);
             if (closingHost != null) return DialogResult.Cancel;   // the app is closing
+            // Opened from a mouse handler (a label's MouseUp, say), the control that was clicked still
+            // holds the mouse capture until the handler returns, which is after this page closes:
+            // every click would go to it and none to the page. Let go of it first.
+            ReleaseCapture();
 
             var L = new Layer { Form = f, Focus = GetFocus() };
             L.Card = f.FormBorderStyle != FormBorderStyle.Sizable && f.FormBorderStyle != FormBorderStyle.SizableToolWindow;
@@ -217,10 +221,17 @@ namespace StudyNotes
         /// when it's the page on top (press Calendar again to leave the Calendar), and from another
         /// page goes straight to it. Does nothing while a question card is waiting for an answer.
         /// Runs a change to the main window behind a short crossfade from how it looked before.
-        public static void Crossfade(Form main, Action change, int ms = 160)
+        public static void Crossfade(Form main, Action change, int ms = 160) { Crossfade(main, change, ms, null); }
+
+        /// early: a snapshot taken a moment ago (on mouse down, before the click), so the fade starts
+        /// sooner. It's used only if the window is still the same size, and it's disposed here.
+        internal static void Crossfade(Form main, Action change, int ms, Surface early)
         {
             bool anim = Motion.On && main != null && main.Visible && main.WindowState != FormWindowState.Minimized;
-            Surface before = anim ? Surface.Capture(main) : null;
+            Surface before = null;
+            if (anim && early != null && early.Width == main.ClientSize.Width && early.Height == main.ClientSize.Height) { before = early; early = null; }
+            if (early != null) early.Dispose();
+            if (anim && before == null) before = Surface.Capture(main);
             Curtain curtain = before != null ? Curtain.Open(main, before) : null;
             try { change(); }
             finally
@@ -230,7 +241,6 @@ namespace StudyNotes
                     Surface after = Surface.Capture(main);
                     if (after != null && after.Width == before.Width && after.Height == before.Height) curtain.Fade(before, after, ms);
                     if (after != null) after.Dispose();
-                    curtain.Close();
                     curtain.Dispose();
                 }
                 if (before != null) before.Dispose();
@@ -494,6 +504,7 @@ namespace StudyNotes
         }
 
         [DllImport("user32.dll")] static extern bool WaitMessage();
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr GetFocus();
         [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr h);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);

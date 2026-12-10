@@ -168,7 +168,7 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 Item("Start / pause Pomodoro", Keys.F5, ToggleTimer, null, true),
                 Item("Reset Pomodoro", Keys.Shift | Keys.F5, ResetTimer, null, true),
-                Item("Pomodoro settings...", Keys.None, PomodoroSettings),
+                Item("Customize Pomodoro timer...", Keys.None, PomodoroSettings, null, true),
                 new ToolStripSeparator(),
                 Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats, null, false, typeof(StatsForm)),
                 Item("Mistake journal", Keys.Control | Keys.Shift | Keys.J, OpenMistakes, null, false, typeof(MistakeForm)),
@@ -547,13 +547,18 @@ namespace StudyNotes
             tt.SetToolTip(timerStart, "Start or pause the Pomodoro timer (F5)");
             tt.SetToolTip(timerReset, "Reset the timer (Shift+F5)");
             tt.SetToolTip(timerSkip, "Skip to the next focus/break period");
-            tt.SetToolTip(timerLabel, "Right-click to change timer lengths");
+            tt.SetToolTip(timerLabel, "Click to customize the timer. Right-click for quick lengths.");
             tt.SetToolTip(calendar, "Calendar: exams, homework and study plan (Ctrl+Shift+D)");
             tt.SetToolTip(streakLabel, "Study stats (Ctrl+Shift+S)");
             timerStart.Click += (s, e) => ToggleTimer();
             timerReset.Click += (s, e) => ResetTimer();
             timerSkip.Click += (s, e) => EndPhase(true);
-            timerLabel.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) PomodoroSettings(); };
+            timerLabel.Cursor = Cursors.Hand;
+            timerLabel.MouseUp += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left) PomodoroSettings();
+                else if (e.Button == MouseButtons.Right) TimerMenu().Show(timerLabel, e.Location, ToolStripDropDownDirection.AboveRight);
+            };
             right.Controls.AddRange(new Control[] { timerLabel, timerStart, timerReset, timerSkip });
 
             bar.Controls.Add(left);
@@ -2264,17 +2269,19 @@ namespace StudyNotes
             if (phase == 0)
             {
                 if (!skipped) focusSessions++;
-                phase = focusSessions > 0 && focusSessions % 4 == 0 && !skipped ? 2 : 1;
+                int every = data.Settings.LongBreakEvery > 0 ? data.Settings.LongBreakEvery : 4;
+                phase = focusSessions > 0 && focusSessions % every == 0 && !skipped ? 2 : 1;
                 secondsLeft = PhaseSeconds(phase);
-                timerRunning = !skipped || timerRunning;
-                if (!skipped) Notify("Focus session done!", "Time for a " + (phase == 2 ? "long" : "short") + " break (" + secondsLeft / 60 + " min).");
+                if (!skipped) timerRunning = !data.Settings.BreaksWait;
+                if (!skipped) Notify("Focus session done!", "Time for a " + (phase == 2 ? "long" : "short") + " break (" + secondsLeft / 60 + " min)."
+                    + (data.Settings.BreaksWait ? " Press Start when you're ready." : ""));
             }
             else
             {
                 phase = 0;
                 secondsLeft = PhaseSeconds(0);
-                timerRunning = false;
-                if (!skipped) Notify("Break's over", "Ready for another focus session? Press Start (F5).");
+                timerRunning = !skipped && data.Settings.AutoStartFocus;
+                if (!skipped) Notify("Break's over", data.Settings.AutoStartFocus ? "The next focus session has started." : "Ready for another focus session? Press Start (F5).");
             }
             focusSecs = 0;
             UpdateTimerUi();
@@ -2290,6 +2297,38 @@ namespace StudyNotes
             Text = timerRunning ? AppName + "  —  " + name + " " + time : AppName;
         }
 
+        ContextMenuStrip timerMenu;
+
+        // right-click on the timer: the quick lengths and the full settings
+        ContextMenuStrip TimerMenu()
+        {
+            if (timerMenu == null) timerMenu = new ContextMenuStrip();
+            foreach (var old in timerMenu.Items.Cast<ToolStripItem>().ToList()) old.Dispose();
+            timerMenu.Items.Clear();
+            var st = data.Settings;
+            for (int i = 0; i < PomodoroDialog.Presets.Length; i++)
+            {
+                var p = PomodoroDialog.Presets[i];
+                var mi = new ToolStripMenuItem(p[0] + " min focus, " + p[1] + " min break")
+                {
+                    Checked = st.FocusMinutes == p[0] && st.BreakMinutes == p[1] && st.LongBreakMinutes == p[2]
+                };
+                mi.Click += (o, a) => { st.FocusMinutes = p[0]; st.BreakMinutes = p[1]; st.LongBreakMinutes = p[2]; TimerChanged(); };
+                timerMenu.Items.Add(mi);
+            }
+            timerMenu.Items.Add(new ToolStripSeparator());
+            timerMenu.Items.Add(Item("Customize timer...", Keys.None, PomodoroSettings, null, true));
+            Theme.Apply(timerMenu);
+            return timerMenu;
+        }
+
+        void TimerChanged()
+        {
+            Storage.Save(data);
+            if (!timerRunning) { secondsLeft = PhaseSeconds(phase); focusSecs = 0; }
+            UpdateTimerUi();
+        }
+
         void PomodoroSettings()
         {
             using (var d = new PomodoroDialog(data.Settings))
@@ -2297,13 +2336,12 @@ namespace StudyNotes
                 if (d.ShowInApp(this) != DialogResult.OK) return;
                 d.ApplyTo(data.Settings);
             }
-            Storage.Save(data);
-            if (!timerRunning) { secondsLeft = PhaseSeconds(phase); UpdateTimerUi(); }
+            TimerChanged();
         }
 
         void Notify(string title, string msg)
         {
-            try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+            if (!data.Settings.TimerSilent) try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
             try
             {
                 if (notify == null) notify = new NotifyIcon { Icon = Icon ?? SystemIcons.Information, Text = AppName };
@@ -2379,7 +2417,7 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 ## More study tools
 - Quiz (Ctrl+Q): multiple choice or type-the-answer, using your flashcards.
 - Self-test (Ctrl+T): covers the answers in the current note. Click a grey block to reveal it.
-- Pomodoro timer (F5): bottom-right corner. 25 minutes of focus, then a break.
+- Pomodoro timer (F5): bottom-right corner. 25 minutes of focus, then a break. Click the time to change the lengths and how it starts.
 - Exams, homework and study plan: open the Calendar (the calendar icon at the bottom left, or Ctrl+Shift+D) and add your dates. Review sessions are planned for you in the days before each one.
 - Stats (click your streak at the bottom left, or Ctrl+Shift+S): your streak, study time and cards mastered.
 - Make it yours: View > Customize appearance (Ctrl+,) for themes, colours and fonts. Ctrl+D switches light/dark. All shortcuts: F1.

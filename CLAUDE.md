@@ -44,6 +44,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Insights.cs | Mastery (card strength), exam readiness, time-of-day stats; used by StatsForm, the Calendar and the status bar |
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
+| Fields.cs | Themed inputs: `TextField` (rounded frame for a TextBox), `NumberBox`, `PickBox` (drop-down list), `DateBox` (month popup), all on `FieldBase` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
@@ -117,6 +118,14 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   page closes) and on theme change. Switching to and from Home uses `Pages.Crossfade`.
 - The single-instance mutex includes a hash of `STUDYNOTES_DATA` when it's set, so a test copy runs beside
   the owner's real app. Without the variable the name is unchanged (older versions and the updater rely on it).
+- **Pomodoro**: FocusMinutes/BreakMinutes/LongBreakMinutes plus (beta 5) LongBreakEvery (0 = 4), BreaksWait
+  (false = breaks start by themselves, the old behaviour), AutoStartFocus, TimerSilent. `PomodoroDialog.Presets`
+  feeds both the dialog's quick picks and the timer label's right-click menu; left-click opens the dialog.
+- `ShowInApp` calls ReleaseCapture first: opened from a mouse handler (MouseUp on a label), the clicked control
+  kept the capture during the page's modal loop and swallowed every click on the page.
+- Home's Customize and card edit buttons take the crossfade's "before" snapshot on mouse down (`HomeView.Prepare`),
+  and toggling Customize rebuilds only the greeting and the (kept) settings card; a full rebuild of every card
+  was most of the delay.
 - Unhandled errors go to `Program.Report`, which also appends the stack trace to `errors.log` in the
   data folder. Ask the owner for that file when they report an error.
 - **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)
@@ -130,6 +139,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   so DWM rounds it again). Every themed menu gets it; a hand-made ToolStripDropDown must call it.
 - The toolbar tag filter is `TagPicker` (Theme.cs, a ToolStripDropDownButton drawn as a field with a
   themed menu), not a combo box, so its list can be themed, rounded and animated.
+- **No stock inputs** (beta 5): never NumericUpDown, ComboBox, DateTimePicker or a bordered TextBox. Use `NumberBox`,
+  `PickBox` (Items, SelectedIndex/SelectedItem, SelectedIndexChanged; shows a Subject's Name), `DateBox`, and add
+  a TextBox through `TextField.Wrap(box)` (keep using the box for Text and events). Lists inside grids use
+  `PopupList` (see the journal's Why column). FieldBase heights come from the font, so it skips autoscaling height.
 - Painting code gets fonts from `Theme.PaintFont(size, style)` (cached, never dispose them).
 - `Cards.Extract` reuses each note's parsed cards until its text or subject changes (`Cards.Of`);
   Card objects are shared between calls, so never modify one.

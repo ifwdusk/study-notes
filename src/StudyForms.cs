@@ -14,7 +14,7 @@ namespace StudyNotes
         protected readonly Action SaveAll;
         readonly Func<bool> focusTimerRunning;
         readonly Stopwatch watch = new Stopwatch();
-        protected ComboBox SubjectPick;
+        protected PickBox SubjectPick;
         protected Label Progress;
         protected Panel TopBar;
         protected static readonly Random Rng = new Random();
@@ -34,7 +34,7 @@ namespace StudyNotes
 
             TopBar = new Panel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(14, 12, 14, 8), Tag = "panel" };
             var lbl = new Label { Text = "Subject:", AutoSize = true, Location = new Point(14, 16) };
-            SubjectPick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240, Location = new Point(84, 12) };
+            SubjectPick = new PickBox { Width = 240, Location = new Point(84, 9) };
             SubjectPick.Items.Add("All subjects");
             foreach (var s in data.Subjects) SubjectPick.Items.Add(s);
             Progress = new Label { AutoSize = true, Anchor = AnchorStyles.Top | AnchorStyles.Right, Tag = "sub" };
@@ -231,7 +231,7 @@ namespace StudyNotes
 
     public class QuizForm : StudyWindow
     {
-        readonly ComboBox modePick, countPick;
+        readonly PickBox modePick, countPick;
         readonly Label question, feedback, source;
         readonly FlowLayoutPanel options;
         readonly TextBox answerBox;
@@ -246,10 +246,10 @@ namespace StudyNotes
             : base(practise == null ? "Quiz" : "Practise your mistakes", data, save, focusRunning, initial)
         {
             only = practise;
-            modePick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Location = new Point(340, 12) };
+            modePick = new PickBox { Width = 170, Location = new Point(340, 9) };
             modePick.Items.AddRange(new object[] { "Multiple choice", "Type the answer" });
             modePick.SelectedIndex = 0;
-            countPick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Location = new Point(500, 12) };
+            countPick = new PickBox { Width = 140, Location = new Point(520, 9) };
             countPick.Items.AddRange(new object[] { "10 questions", "20 questions", "All cards" });
             countPick.SelectedIndex = only != null ? 2 : 0;
             TopBar.Controls.Add(modePick); TopBar.Controls.Add(countPick);
@@ -271,7 +271,7 @@ namespace StudyNotes
             submit.Dock = DockStyle.Right;
             submit.Click += (s, e) => CheckTyped();
             answerBox.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (answered) Next(); else CheckTyped(); } };
-            typePanel.Controls.Add(answerBox); typePanel.Controls.Add(submit);
+            typePanel.Controls.Add(TextField.Wrap(answerBox)); typePanel.Controls.Add(submit);
             typePanel.Tag = "typepanel";
 
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 64, Padding = new Padding(10) };

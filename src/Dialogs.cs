@@ -54,7 +54,7 @@ namespace StudyNotes
         InputDialog(string title, string label, string initial) : base(title, 380)
         {
             box = new TextBox { Text = initial ?? "", Width = 260 };
-            AddRow(label, box);
+            AddRow(label, TextField.Wrap(box));
             Shown += (s, e) => { box.Focus(); box.SelectAll(); };
             ResumeLayout(false);
         }
@@ -68,23 +68,79 @@ namespace StudyNotes
 
     public class PomodoroDialog : BaseDialog
     {
-        readonly NumericUpDown focus, brk, longBrk;
-        public PomodoroDialog(Settings s) : base("Pomodoro timer settings", 340)
+        /// Focus, short break and long break minutes for each preset; the last option is Custom.
+        public static readonly int[][] Presets = { new[] { 25, 5, 15 }, new[] { 50, 10, 20 }, new[] { 90, 20, 30 }, new[] { 15, 3, 10 } };
+        public static readonly string[] PresetNames = { "25 / 5", "50 / 10", "90 / 20", "15 / 3", "Custom" };
+
+        readonly NumberBox focus, brk, longBrk, every;
+        readonly Segmented preset;
+        readonly CheckBox breaksAuto, focusAuto, sound;
+        bool setting;
+
+        public PomodoroDialog(Settings s) : base("Pomodoro timer", 380)
         {
-            focus = new NumericUpDown { Minimum = 1, Maximum = 180, Value = Clamp(s.FocusMinutes, 1, 180), Width = 80 };
-            brk = new NumericUpDown { Minimum = 1, Maximum = 60, Value = Clamp(s.BreakMinutes, 1, 60), Width = 80 };
-            longBrk = new NumericUpDown { Minimum = 1, Maximum = 90, Value = Clamp(s.LongBreakMinutes, 1, 90), Width = 80 };
+            preset = new Segmented(PresetNames) { Width = 380, Height = 34 };
+            focus = new NumberBox { Minimum = 1, Maximum = 240, Value = Clamp(s.FocusMinutes, 1, 240), Width = 130 };
+            brk = new NumberBox { Minimum = 1, Maximum = 60, Value = Clamp(s.BreakMinutes, 1, 60), Width = 130 };
+            longBrk = new NumberBox { Minimum = 1, Maximum = 120, Value = Clamp(s.LongBreakMinutes, 1, 120), Width = 130 };
+            every = new NumberBox { Minimum = 1, Maximum = 12, Value = Clamp(s.LongBreakEvery > 0 ? s.LongBreakEvery : 4, 1, 12), Width = 130 };
+            breaksAuto = new CheckBox { Text = "Start breaks automatically", Checked = !s.BreaksWait, AutoSize = true };
+            focusAuto = new CheckBox { Text = "Start the next focus session when a break ends", Checked = s.AutoStartFocus, AutoSize = true };
+            sound = new CheckBox { Text = "Play a sound when a session ends", Checked = !s.TimerSilent, AutoSize = true };
+
+            var presetLabel = new Label { Text = "Quick pick (focus / break, minutes)", AutoSize = true, Margin = new Padding(0, 4, 0, 2), Tag = "sub" };
+            Body.Controls.Add(presetLabel);
+            Body.SetColumnSpan(presetLabel, 2);
+            preset.Margin = new Padding(0, 2, 0, 10);
+            Body.Controls.Add(preset);
+            Body.SetColumnSpan(preset, 2);
             AddRow("Focus (minutes):", focus);
             AddRow("Short break (minutes):", brk);
-            AddRow("Long break, every 4th (minutes):", longBrk);
+            AddRow("Long break (minutes):", longBrk);
+            AddRow("Long break after this many focus sessions:", every);
+            foreach (var cb in new[] { breaksAuto, focusAuto, sound })
+            {
+                cb.Margin = new Padding(0, 6, 0, 2);
+                Body.Controls.Add(cb);
+                Body.SetColumnSpan(cb, 2);
+            }
+
+            ShowPreset();
+            preset.Changed += (o, e) =>
+            {
+                if (setting || preset.SelectedIndex >= Presets.Length) return;
+                var p = Presets[preset.SelectedIndex];
+                setting = true;
+                focus.Value = p[0]; brk.Value = p[1]; longBrk.Value = p[2];
+                setting = false;
+            };
+            EventHandler typed = (o, e) => { if (!setting) ShowPreset(); };
+            focus.ValueChanged += typed; brk.ValueChanged += typed; longBrk.ValueChanged += typed;
             ResumeLayout(false);
         }
+
+        // highlights the preset that matches the numbers, or Custom
+        void ShowPreset()
+        {
+            int idx = Presets.Length;
+            for (int i = 0; i < Presets.Length; i++)
+                if (Presets[i][0] == focus.Value && Presets[i][1] == brk.Value && Presets[i][2] == longBrk.Value) idx = i;
+            setting = true;
+            preset.SelectedIndex = idx;
+            setting = false;
+        }
+
         static decimal Clamp(int v, int lo, int hi) { return Math.Max(lo, Math.Min(hi, v)); }
+
         public void ApplyTo(Settings s)
         {
             s.FocusMinutes = (int)focus.Value;
             s.BreakMinutes = (int)brk.Value;
             s.LongBreakMinutes = (int)longBrk.Value;
+            s.LongBreakEvery = (int)every.Value;
+            s.BreaksWait = !breaksAuto.Checked;
+            s.AutoStartFocus = focusAuto.Checked;
+            s.TimerSilent = !sound.Checked;
         }
     }
 

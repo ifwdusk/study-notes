@@ -17,7 +17,7 @@ namespace StudyNotes
 
         readonly List<ThemeCard> themeCards = new List<ThemeCard>();
         readonly FlowLayoutPanel accentRow;
-        readonly ComboBox uiFontBox, editorFontBox;
+        readonly PickBox uiFontBox, editorFontBox;
         readonly Segmented sizeSeg, widthSeg, densitySeg, toolbarSeg;
         readonly CheckBox roundBox, previewBox, animBox;
         readonly Swatch autoAccent, customAccent;
@@ -190,14 +190,14 @@ namespace StudyNotes
             t.Controls.Add(c);
         }
 
-        ComboBox FontBox()
+        PickBox FontBox()
         {
-            var cb = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 470, DrawMode = DrawMode.OwnerDrawFixed, MaxDropDownItems = 14 };
-            cb.ItemHeight = (int)(28 * Theme.Scale(null));  // item height isn't scaled automatically
+            var cb = new PickBox { Width = 470, MaxDropDownItems = 14 };
+            cb.ItemHeight = (int)(30 * Theme.Scale(null));
+            cb.ItemFont = o => FontFor((string)o);
             var all = Theme.InstalledFonts();
             foreach (var f in RecommendedFonts) if (Theme.FontInstalled(f)) cb.Items.Add(all.First(a => string.Equals(a, f, StringComparison.OrdinalIgnoreCase)));
             foreach (var f in all.OrderBy(a => a)) if (!cb.Items.Contains(f) && !IsSymbolFont(f)) cb.Items.Add(f);
-            cb.DrawItem += DrawFontItem;
             return cb;
         }
 
@@ -210,18 +210,12 @@ namespace StudyNotes
 
         readonly Dictionary<string, Font> fontCache = new Dictionary<string, Font>();
 
-        void DrawFontItem(object sender, DrawItemEventArgs e)
+        // each font is shown in itself, in the list and in the closed field
+        Font FontFor(string name)
         {
-            if (e.Index < 0) return;
-            var cb = (ComboBox)sender;
-            string name = (string)cb.Items[e.Index];
-            bool sel = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            Color back = sel ? Theme.Blend(Theme.Accent, Theme.Input, Theme.Dark ? 0.35 : 0.18) : Theme.Input;
-            using (var b = new SolidBrush(back)) e.Graphics.FillRectangle(b, e.Bounds);
             Font f;
             if (!fontCache.TryGetValue(name, out f)) { f = Theme.SafeFont(name, 10.5f); fontCache[name] = f; }
-            var r = new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 10, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, name, f, r, Theme.Text, back, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            return f;
         }
 
         protected override void Dispose(bool disposing)
@@ -251,7 +245,7 @@ namespace StudyNotes
             building = false;
         }
 
-        static void SelectFont(ComboBox cb, string family)
+        static void SelectFont(PickBox cb, string family)
         {
             for (int i = 0; i < cb.Items.Count; i++)
                 if (string.Equals((string)cb.Items[i], family, StringComparison.OrdinalIgnoreCase)) { cb.SelectedIndex = i; return; }

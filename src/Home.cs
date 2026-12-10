@@ -49,6 +49,7 @@ namespace StudyNotes
             AutoScroll = true;
             Tag = "input";
             customize = Theme.MakeButton("Customize", false, 120);
+            customize.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) Prepare(); };
             customize.Click += (s, e) => SetEditing(!editing);
             Controls.Add(customize);
             scratchSave.Tick += (s, e) => { scratchSave.Stop(); host.SaveData(); };
@@ -77,7 +78,7 @@ namespace StudyNotes
             if (i < 0 || j < 0 || j >= l.Count) return;
             var t = l[i]; l[i] = l[j]; l[j] = t;
             SaveLayout(l);
-            Fade(RefreshAll);
+            Fade(() => RefreshAll(false));
         }
 
         void ToggleWide(string id)
@@ -87,7 +88,7 @@ namespace StudyNotes
             if (i < 0) return;
             l[i] = IsWide(l[i]) ? id : id + ":wide";
             SaveLayout(l);
-            Fade(RefreshAll);
+            Fade(() => RefreshAll(false));    // the card changes width, so it's rebuilt
         }
 
         void Hide(string id)
@@ -95,7 +96,7 @@ namespace StudyNotes
             var l = Widgets();
             l.RemoveAll(x => Id(x) == id);
             SaveLayout(l);
-            Fade(RefreshAll);
+            Fade(() => { MarkStale(settingsCard); RefreshAll(false); });   // its "Add a widget" list changes
         }
 
         void Show(string id)
@@ -104,7 +105,7 @@ namespace StudyNotes
             if (l.Any(x => Id(x) == id)) return;
             l.Add(id);
             SaveLayout(l);
-            Fade(RefreshAll);
+            Fade(() => { MarkStale(settingsCard); RefreshAll(false); });
         }
 
         void SetEditing(bool on)
@@ -115,23 +116,51 @@ namespace StudyNotes
                 customize.Text = on ? "Done" : "Customize";
                 customize.Tag = on ? "accent" : null;
                 Theme.Apply(customize);
-                if (!on && settingsCard != null) { Controls.Remove(settingsCard); settingsCard.Dispose(); settingsCard = null; }
-                RefreshAll();
+                // card contents don't change: only the greeting gets a title, and the settings card
+                // (kept between toggles) appears or hides; the rest are just repainted with edit borders
+                Card g;
+                if (cards.TryGetValue("greeting", out g)) MarkStale(g);
+                RefreshAll(false);
+                foreach (var c in cardList) c.Invalidate();
                 AutoScrollPosition = Point.Empty;
             });
         }
 
+        Surface early;
+        int earlyAt;
+
+        /// Takes the "before" picture on mouse down, so the fade after the click starts sooner.
+        void Prepare()
+        {
+            DropEarly();
+            var main = FindForm();
+            if (main != null && Visible && Motion.On) { early = Surface.Capture(main); earlyAt = Environment.TickCount; }
+        }
+
+        void DropEarly() { if (early != null) { early.Dispose(); early = null; } }
+
         void Fade(Action change)
         {
             var main = FindForm();
-            if (main != null && Visible) Pages.Crossfade(main, change, 140);
-            else change();
+            // a snapshot from a press that didn't become a click (or an old one) would show the wrong picture
+            var pre = early != null && unchecked(Environment.TickCount - earlyAt) < 1500 ? early : null;
+            if (pre == null) DropEarly();
+            early = null;
+            if (main != null && Visible) Pages.Crossfade(main, change, 130, pre);
+            else { if (pre != null) pre.Dispose(); change(); }
         }
 
         // ─────────── building ───────────
 
-        /// Rebuilds every card from the current data.
-        public void RefreshAll()
+        readonly HashSet<Card> stale = new HashSet<Card>();
+
+        void MarkStale(Card c) { if (c != null) stale.Add(c); }
+
+        public void RefreshAll() { RefreshAll(true); }
+
+        /// Matches the cards to the layout. full = rebuild every card from the current data; otherwise
+        /// only new cards, cards that changed width and stale ones are built.
+        void RefreshAll(bool full)
         {
             if (S.HomeWidgets == null) S.HomeWidgets = new List<string>(DefaultWidgets);
             SuspendLayout();
@@ -158,15 +187,16 @@ namespace StudyNotes
                 settingsCard = new Card(this, "settings", "Customize Home") { Wide = true };
                 Controls.Add(settingsCard);
             }
+            if (settingsCard != null) settingsCard.Visible = editing;
             lastCards = cardList;
-            Arrange(true);
+            Arrange(full);
             ResumeLayout(true);
         }
 
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (Visible && !editing && IsHandleCreated) RefreshAll();
+            if (Visible && IsHandleCreated) RefreshAll(!editing);
         }
 
         int lastWidth = -1;
@@ -174,7 +204,7 @@ namespace StudyNotes
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (cardList.Count > 0 && ClientSize.Width != lastWidth) Arrange(true);
+            if (Visible && cardList.Count > 0 && ClientSize.Width != lastWidth) Arrange(true);
         }
 
         /// Places the cards in columns (wide cards span them all), shortest column first.
@@ -196,14 +226,14 @@ namespace StudyNotes
             for (int i = 0; i < cols; i++) heights[i] = top;
 
             var all = new List<Card>();
-            if (settingsCard != null) all.Add(settingsCard);
+            if (settingsCard != null && editing) all.Add(settingsCard);
             all.AddRange(cardList);
             foreach (var c in all)
             {
                 if (c.Wide || cols == 1)
                 {
                     int y = heights.Max();
-                    int h = rebuild || c.Width != avail ? Build(c, avail) : c.Height;
+                    int h = rebuild || c.Width != avail || stale.Contains(c) ? Build(c, avail) : c.Height;
                     c.SetBounds(left, y + scroll.Y, avail, h);
                     for (int i = 0; i < cols; i++) heights[i] = y + h + gap;
                 }
@@ -211,11 +241,12 @@ namespace StudyNotes
                 {
                     int col = 0;
                     for (int i = 1; i < cols; i++) if (heights[i] < heights[col]) col = i;
-                    int h = rebuild || c.Width != colW ? Build(c, colW) : c.Height;
+                    int h = rebuild || c.Width != colW || stale.Contains(c) ? Build(c, colW) : c.Height;
                     c.SetBounds(left + col * (colW + gap), heights[col] + scroll.Y, colW, h);
                     heights[col] += h + gap;
                 }
             }
+            stale.Clear();
             AutoScrollMinSize = new Size(0, heights.Max() + pad);
         }
 
@@ -426,12 +457,12 @@ namespace StudyNotes
             name.TextChanged += (s, e) => { S.HomeName = name.Text.Trim().Length == 0 ? null : name.Text; host.SaveData(); RefreshCard("greeting"); };
             var msg = new TextBox { Text = S.HomeMessage ?? "", Width = Px(300) };
             msg.TextChanged += (s, e) => { S.HomeMessage = msg.Text.Trim().Length == 0 ? null : msg.Text; host.SaveData(); RefreshCard("greeting"); };
-            c.Inline(new Control[] { Label("Your name"), name, Label("Message under the greeting"), msg });
+            c.Inline(new Control[] { Label("Your name"), TextField.Wrap(name), Label("Message under the greeting"), TextField.Wrap(msg) });
             c.Gap(8);
 
-            var goal = new NumericUpDown { Minimum = 5, Maximum = 600, Increment = 5, Value = Math.Max(5, Math.Min(600, S.HomeGoal > 0 ? S.HomeGoal : 60)), Width = Px(70) };
+            var goal = new NumberBox { Minimum = 5, Maximum = 600, Increment = 5, Value = Math.Max(5, Math.Min(600, S.HomeGoal > 0 ? S.HomeGoal : 60)), Width = Px(120) };
             goal.ValueChanged += (s, e) => { S.HomeGoal = (int)goal.Value; host.SaveData(); RefreshCard("today"); RefreshCard("week"); };
-            var recent = new NumericUpDown { Minimum = 3, Maximum = 20, Value = Math.Max(3, Math.Min(20, S.HomeRecent > 0 ? S.HomeRecent : 6)), Width = Px(60) };
+            var recent = new NumberBox { Minimum = 3, Maximum = 20, Value = Math.Max(3, Math.Min(20, S.HomeRecent > 0 ? S.HomeRecent : 6)), Width = Px(110) };
             recent.ValueChanged += (s, e) => { S.HomeRecent = (int)recent.Value; host.SaveData(); RefreshCard("recent"); };
             var colsSeg = new Segmented(new[] { "Auto", "1", "2", "3" }) { Width = Px(200), SelectedIndex = Math.Max(0, Math.Min(3, S.HomeColumns)) };
             colsSeg.Height = Px(32);
@@ -442,7 +473,7 @@ namespace StudyNotes
             var start = new CheckBox { Text = "Open Home when Study Notes starts", Checked = S.HomeOnStart, AutoSize = true };
             start.CheckedChanged += (s, e) => { S.HomeOnStart = start.Checked; host.SaveData(); };
             var reset = Theme.MakeButton("Reset Home", false, Px(120));
-            reset.Click += (s, e) => { S.HomeWidgets = new List<string>(DefaultWidgets); S.HomeColumns = 0; host.SaveData(); Fade(() => { RebuildSettings(); RefreshAll(); }); };
+            reset.Click += (s, e) => { S.HomeWidgets = new List<string>(DefaultWidgets); S.HomeColumns = 0; host.SaveData(); Fade(RefreshAll); };
             c.Inline(new Control[] { start, reset });
 
             var hidden = Names.Keys.Where(id => !Widgets().Any(x => Id(x) == id)).ToList();
@@ -450,13 +481,7 @@ namespace StudyNotes
             if (hidden.Count == 0) { c.Line("Every widget is on your Home.", Theme.UiFont(9.5f), Theme.SubText); return; }
             c.Line("Add a widget", Theme.UiFont(9.5f, FontStyle.Bold), Theme.Text);
             c.Gap(4);
-            c.Buttons(hidden.Select(id => Tuple.Create("+  " + Names[id], id, false)).ToArray(), id => { Show(id); RebuildSettings(); });
-        }
-
-        void RebuildSettings()
-        {
-            if (settingsCard == null) return;
-            Arrange(true);
+            c.Buttons(hidden.Select(id => Tuple.Create("+  " + Names[id], id, false)).ToArray(), id => Show(id));
         }
 
         Label Label(string text)
@@ -478,12 +503,13 @@ namespace StudyNotes
         public void ApplyTheme()
         {
             BackColor = Theme.Input;
-            if (cardList.Count > 0) BeginInvoke((Action)(() => { if (!IsDisposed) Arrange(true); }));
+            // a hidden Home rebuilds when it's shown again
+            if (cardList.Count > 0 && Visible && IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed && Visible) Arrange(true); }));
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { scratchSave.Dispose(); if (scratchBox != null && scratchBox.Parent == null) scratchBox.Dispose(); }
+            if (disposing) { DropEarly(); scratchSave.Dispose(); if (scratchBox != null && scratchBox.Parent == null) scratchBox.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -587,7 +613,6 @@ namespace StudyNotes
                     Theme.Apply(c);      // fonts and flat styles change sizes, so theme first
                     if (c is CheckBox) c.Size = c.PreferredSize;
                     var sz = c.Size;
-                    if (c is TextBox || c is NumericUpDown) sz.Height = c.PreferredSize.Height;
                     if (x > pad && x + sz.Width > pad + inner) { x = pad; rowTop += rowH + Px(6); rowH = 0; }
                     rowH = Math.Max(rowH, Math.Max(sz.Height, Px(30)));
                     Controls.Add(c);
@@ -618,6 +643,12 @@ namespace StudyNotes
             }
 
             protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (hot >= 0) { hot = -1; Invalidate(); } }
+
+            protected override void OnMouseDown(MouseEventArgs e)
+            {
+                base.OnMouseDown(e);
+                if (Editable && e.Button == MouseButtons.Left && hot >= 0) home.Prepare();
+            }
 
             protected override void OnMouseClick(MouseEventArgs e)
             {

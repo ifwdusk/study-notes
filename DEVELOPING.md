@@ -68,6 +68,7 @@ turns this off.
 - src/DateImport.cs: finding exam and homework dates in a syllabus or .ics file
 - src/Import.cs: pictures, imports (Quizlet, Anki, .docx) and text recognition
 - src/Dialogs.cs: small dialogs
+- src/Fields.cs: the themed text, number, drop-down and date fields used instead of the stock Windows ones
 - src/Pages.cs: shows windows as pages and cards inside the main window, the transitions, and Msg
 - src/Theme.cs: themes, colours, fonts, icons and the rounded/flat drawing
 - src/Appearance.cs: the Customize appearance window

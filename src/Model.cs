@@ -195,6 +195,11 @@ namespace StudyNotes
         [DataMember] public int FocusMinutes = 25;
         [DataMember] public int BreakMinutes = 5;
         [DataMember] public int LongBreakMinutes = 15;
+        // Pomodoro options (1.6 beta 5). DataContract skips initializers, so 0/false mean the default.
+        [DataMember] public int LongBreakEvery;      // focus sessions before a long break; 0 = 4
+        [DataMember] public bool BreaksWait;         // false = a break starts by itself when focus ends
+        [DataMember] public bool AutoStartFocus;     // start the next focus session when a break ends
+        [DataMember] public bool TimerSilent;        // no sound when a session ends
         [DataMember] public int WinW = 1200, WinH = 760;
         [DataMember] public bool Maximized;
         [DataMember] public string LastNoteId;
