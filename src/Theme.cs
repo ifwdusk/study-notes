@@ -72,16 +72,30 @@ namespace StudyNotes
             Color.FromArgb(30, 70, 125), Color.FromArgb(120, 65, 15), Color.FromArgb(80, 52, 128),
         };
 
+        /// Text colours for the toolbar's Text colour button. Light themes show (and notes store)
+        /// the first set; dark themes show the brighter second set.
+        public static readonly string[] TextColorNames = { "Red", "Orange", "Green", "Blue", "Purple" };
+        static readonly Color[] TxLightSet =
+        {
+            Color.FromArgb(198, 40, 40), Color.FromArgb(217, 72, 15), Color.FromArgb(43, 138, 62),
+            Color.FromArgb(24, 100, 171), Color.FromArgb(123, 63, 191),
+        };
+        static readonly Color[] TxDarkSet =
+        {
+            Color.FromArgb(255, 120, 117), Color.FromArgb(255, 169, 77), Color.FromArgb(105, 219, 124),
+            Color.FromArgb(116, 192, 252), Color.FromArgb(196, 160, 255),
+        };
+
         // ───────────────────────── current state ─────────────────────────
 
         public static Palette P = Palettes[0];
         static Color accent = Palettes[0].Accent;
-        static int hiIndex;
+        static int hiIndex, txIndex;
         public static string UiFamily = "Segoe UI";
         public static string EditorFamily = "Segoe UI";
         public static int RadiusBase = 8;
         public static float DensityFactor = 1f;
-        public static Font BodyFont, H1Font, H2Font, TitleFont;
+        public static Font BodyFont, H1Font, H2Font, TitleFont, CommentFont;
 
         static Theme() { RebuildFonts(); }
 
@@ -90,12 +104,19 @@ namespace StudyNotes
             P = FindPalette(s.ThemeName) ?? Palettes[0];
             Color? custom = ParseHex(s.AccentHex);
             accent = Readable(custom ?? P.Accent, P.Surface, 3.0);
-            hiIndex = Math.Max(0, Array.IndexOf(HighlightNames, s.Highlight ?? "Yellow"));
+            SetPens(s);
             UiFamily = FontInstalled(s.UiFont) ? s.UiFont : "Segoe UI";
             EditorFamily = FontInstalled(s.EditorFont) ? s.EditorFont : "Segoe UI";
             RadiusBase = s.SquareCorners ? 0 : 8;
             DensityFactor = s.Density == "compact" ? 0.84f : s.Density == "spacious" ? 1.2f : 1f;
             RebuildFonts();
+        }
+
+        /// The highlighter and text colour the toolbar buttons apply (the last ones picked).
+        public static void SetPens(Settings s)
+        {
+            hiIndex = Math.Max(0, Array.IndexOf(HighlightNames, s.Highlight ?? "Yellow"));
+            txIndex = Math.Max(0, Array.IndexOf(TextColorNames, s.TextColor ?? "Red"));
         }
 
         public static Palette FindPalette(string name)
@@ -116,12 +137,27 @@ namespace StudyNotes
         public static Color Bad { get { return P.Bad; } }
         public static Color Accent { get { return accent; } }
         public static Color AccentText { get { return TextOn(accent); } }
-        public static Color Highlight { get { return Dark ? HiDarkSet[hiIndex] : HiLightSet[hiIndex]; } }
+        public static int HighlightPen { get { return hiIndex; } }
+        public static int TextPen { get { return txIndex; } }
+        public static Color Highlight { get { return HighlightColor(hiIndex); } }
+        public static Color HighlightColor(int i) { return Dark ? HiDarkSet[i] : HiLightSet[i]; }
+        public static Color TextColor(int i) { return Dark ? TxDarkSet[i] : TxLightSet[i]; }
+        /// Comments under a line use the theme's secondary text colour.
+        public static Color CommentColor { get { return P.SubText; } }
         public static Color Selection { get { return Blend(Accent, Sidebar, Dark ? 0.30 : 0.16); } }
         public static Color DropBack { get { return Dark ? P.Sidebar : P.Surface; } }
         public static Color HoverOn(Color bg) { return Blend(Text, bg, Dark ? 0.09 : 0.06); }
 
         public static Color HighlightSample(int i, bool dark) { return dark ? HiDarkSet[i] : HiLightSet[i]; }
+
+        /// True for colours note text may keep: the theme's text colour, a text colour or the comment colour.
+        public static bool IsNoteTextColor(Color c)
+        {
+            int v = c.ToArgb();
+            if (v == Text.ToArgb() || v == CommentColor.ToArgb()) return true;
+            for (int i = 0; i < TextColorNames.Length; i++) if (TextColor(i).ToArgb() == v) return true;
+            return false;
+        }
 
         /// A subject's colour, tuned so it reads well on the current sidebar.
         public static Color SubjectColor(Subject s, int position)
@@ -182,21 +218,44 @@ namespace StudyNotes
         // Notes are stored with fixed "canonical" colours and font (light theme, Segoe UI)
         // and translated to the current theme only while they're on screen.
 
+        // Each highlight and text colour is stored as its light-theme colour. Before 1.2 beta 2 every
+        // highlight was stored as yellow and shown in the one highlighter colour from settings.
         static readonly Color CanonText = Color.FromArgb(30, 30, 30);
-        static readonly Color CanonHi = Color.FromArgb(255, 236, 139);
+        static readonly Color CanonHi = HiLightSet[0];
         static readonly Color CanonIn = Color.FromArgb(255, 255, 255);
+        static readonly Color CanonComment = Color.FromArgb(107, 110, 122);
         const string CanonFont = "Segoe UI";
 
         static string RtfColor(Color c) { return "\\red" + c.R + "\\green" + c.G + "\\blue" + c.B + ";"; }
 
+        static Color[] StoredColors()
+        {
+            return new[] { CanonText, CanonIn, CanonComment }.Concat(HiLightSet).Concat(TxLightSet).ToArray();
+        }
+
+        static Color[] DisplayColors()
+        {
+            return new[] { Text, Input, CommentColor }
+                .Concat(HighlightNames.Select((n, i) => HighlightColor(i)))
+                .Concat(TextColorNames.Select((n, i) => TextColor(i))).ToArray();
+        }
+
         public static string ToDisplayRtf(string rtf)
         {
-            return MapRtf(rtf, new[] { CanonText, CanonHi, CanonIn }, new[] { Text, Highlight, Input }, CanonFont, EditorFamily);
+            return MapRtf(rtf, StoredColors(), DisplayColors(), CanonFont, EditorFamily);
         }
 
         public static string ToStoredRtf(string rtf)
         {
-            return MapRtf(rtf, new[] { Text, Highlight, Input }, new[] { CanonText, CanonHi, CanonIn }, EditorFamily, CanonFont);
+            return MapRtf(rtf, DisplayColors(), StoredColors(), EditorFamily, CanonFont);
+        }
+
+        /// One-time move to per-text highlight colours: highlights saved as the old single
+        /// highlighter colour take the colour that was chosen in settings, so they look the same.
+        public static string KeepOldHighlightColor(string rtf, int highlight)
+        {
+            if (string.IsNullOrEmpty(rtf) || highlight <= 0 || highlight >= HiLightSet.Length) return rtf;
+            return rtf.Replace(RtfColor(CanonHi), RtfColor(HiLightSet[highlight]));
         }
 
         static string MapRtf(string rtf, Color[] from, Color[] to, string fontFrom, string fontTo)
@@ -261,6 +320,7 @@ namespace StudyNotes
             H1Font = SafeFont(EditorFamily, 20f, FontStyle.Bold);
             H2Font = SafeFont(EditorFamily, 15f, FontStyle.Bold);
             TitleFont = SafeFont(EditorFamily, 21f, FontStyle.Bold);
+            CommentFont = SafeFont(EditorFamily, 9f, FontStyle.Italic);
         }
 
         /// Controls whose font is chosen elsewhere (e.g. the note title uses the editor font).
@@ -489,8 +549,8 @@ namespace StudyNotes
                 cb.FlatStyle = Dark ? FlatStyle.System : FlatStyle.Flat;
                 ThemeScrollbars(cb.ComboBox);
             }
-            var mi = it as ToolStripMenuItem;
-            if (mi != null)
+            var mi = it as ToolStripDropDownItem;
+            if (mi is ToolStripMenuItem || mi is ToolStripSplitButton)
             {
                 mi.DropDown.BackColor = DropBack;
                 mi.DropDown.Renderer = Renderer;
@@ -673,6 +733,26 @@ namespace StudyNotes
                 float s = Scale(null);
                 Color c = (it.Pressed || open) ? Blend(Accent, Chrome, Dark ? 0.32 : 0.18) : HoverOn(Chrome);
                 FillRound(e.Graphics, new RectangleF(1, 1, it.Width - 2, it.Height - 2), Math.Min(6, RadiusBase) * s, c);
+            }
+
+            protected override void OnRenderSplitButtonBackground(ToolStripItemRenderEventArgs e)
+            {
+                var sb = e.Item as ToolStripSplitButton;
+                if (sb == null) { base.OnRenderSplitButtonBackground(e); return; }
+                var g = e.Graphics;
+                float s = Scale(null);
+                bool open = sb.DropDown.Visible;
+                Rectangle arrow = sb.DropDownButtonBounds;
+                if ((sb.Selected || sb.Pressed || open) && sb.Enabled)
+                {
+                    float rad = Math.Min(6, RadiusBase) * s;
+                    FillRound(g, new RectangleF(1, 1, sb.Width - 2, sb.Height - 2), rad, HoverOn(Chrome));
+                    Color down = Blend(Accent, Chrome, Dark ? 0.32 : 0.18);
+                    if (open || sb.DropDownButtonPressed) FillRound(g, new RectangleF(arrow.X, 1, arrow.Width - 1, sb.Height - 2), rad, down);
+                    else if (sb.ButtonPressed) FillRound(g, new RectangleF(1, 1, sb.ButtonBounds.Width - 1, sb.Height - 2), rad, down);
+                    using (var pen = new Pen(Border)) g.DrawLine(pen, arrow.Left, (int)(5 * s), arrow.Left, sb.Height - (int)(5 * s));
+                }
+                DrawArrow(new ToolStripArrowRenderEventArgs(g, sb, arrow, SubText, ArrowDirection.Down));
             }
 
             protected override void OnRenderOverflowButtonBackground(ToolStripItemRenderEventArgs e)

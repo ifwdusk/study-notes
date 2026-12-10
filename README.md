@@ -15,7 +15,7 @@ Click **More info**, then **Run anyway**.
 
 ## What it does
 
-- **Notes** organised by subject, with highlighting
+- **Notes** organised by subject, with text colours, highlights in six colours, and small comments under any line
 - **Flashcards** written right in your notes (`term :: answer` or `{{cloze}}`), reviewed with spaced repetition
 - **Quiz** and **self-test** modes, plus study **stats**
 - **Pomodoro timer** for focused study sessions

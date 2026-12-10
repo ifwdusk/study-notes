@@ -99,7 +99,9 @@ namespace StudyNotes
         [DataMember] public string ThemeName;      // a Theme.Palettes name
         [DataMember] public string LastLightTheme, LastDarkTheme;
         [DataMember] public string AccentHex;      // null = the theme's own accent
-        [DataMember] public string Highlight;      // Theme.HighlightNames, null = Yellow
+        [DataMember] public string Highlight;      // last highlighter colour used, Theme.HighlightNames, null = Yellow
+        [DataMember] public string TextColor;      // last text colour used, Theme.TextColorNames, null = Red
+        [DataMember] public bool HighlightsPerText; // notes store each highlight's own colour (1.2 beta 2 on)
         [DataMember] public string UiFont;         // null = Segoe UI
         [DataMember] public string EditorFont;     // null = Segoe UI
         [DataMember] public int EditorZoom;        // percent, 0 = 100
@@ -117,7 +119,7 @@ namespace StudyNotes
         public void CopyAppearanceFrom(Settings o)
         {
             ThemeName = o.ThemeName; LastLightTheme = o.LastLightTheme; LastDarkTheme = o.LastDarkTheme;
-            AccentHex = o.AccentHex; Highlight = o.Highlight; UiFont = o.UiFont; EditorFont = o.EditorFont;
+            AccentHex = o.AccentHex; UiFont = o.UiFont; EditorFont = o.EditorFont;
             EditorZoom = o.EditorZoom; ReadingWidth = o.ReadingWidth; Density = o.Density; ToolbarStyle = o.ToolbarStyle;
             SquareCorners = o.SquareCorners; HidePreviews = o.HidePreviews; DarkMode = o.DarkMode;
         }
@@ -151,6 +153,13 @@ namespace StudyNotes
             if (Settings.WinH < 400) Settings.WinH = 760;
             if (Theme.FindPalette(Settings.ThemeName) == null) Settings.ThemeName = Settings.DarkMode ? "Graphite" : "Paper";
             if (Settings.EditorZoom < 50 || Settings.EditorZoom > 300) Settings.EditorZoom = 100;
+            if (!Settings.HighlightsPerText)
+            {
+                int hi = Array.IndexOf(Theme.HighlightNames, Settings.Highlight ?? "Yellow");
+                foreach (var s in Subjects ?? new List<Subject>())
+                    foreach (var n in s.Notes ?? new List<Note>()) n.Rtf = Theme.KeepOldHighlightColor(n.Rtf, hi);
+                Settings.HighlightsPerText = true;
+            }
             foreach (var s in Subjects)
             {
                 if (s.Notes == null) s.Notes = new List<Note>();

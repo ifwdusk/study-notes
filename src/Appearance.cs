@@ -16,13 +16,12 @@ namespace StudyNotes
         bool building;
 
         readonly List<ThemeCard> themeCards = new List<ThemeCard>();
-        readonly FlowLayoutPanel accentRow, highlightRow;
+        readonly FlowLayoutPanel accentRow;
         readonly ComboBox uiFontBox, editorFontBox;
         readonly Segmented sizeSeg, widthSeg, densitySeg, toolbarSeg;
         readonly CheckBox roundBox, previewBox;
         readonly Swatch autoAccent, customAccent;
         readonly List<Swatch> accentSwatches = new List<Swatch>();
-        readonly List<Swatch> highlightSwatches = new List<Swatch>();
         readonly ToolTip tips = new ToolTip();
 
         static readonly int[] Zooms = { 90, 100, 115, 130, 150, 175 };
@@ -102,19 +101,6 @@ namespace StudyNotes
                 }
             };
             accentRow.Controls.Add(pick);
-
-            // Highlight
-            Section(stack, "Highlighter", "The colour of highlighted text in your notes.");
-            highlightRow = Flow(stack);
-            for (int i = 0; i < Theme.HighlightNames.Length; i++)
-            {
-                string name = Theme.HighlightNames[i];
-                var b = new Swatch(Theme.HighlightSample(i, false)) { Square = true, Sample = "Abc" };
-                tips.SetToolTip(b, name);
-                b.Click += (o, e) => { s.Highlight = name; Changed(); };
-                highlightSwatches.Add(b);
-                highlightRow.Controls.Add(b);
-            }
 
             // Fonts
             Section(stack, "Text", null);
@@ -283,12 +269,6 @@ namespace StudyNotes
             customAccent.Visible = !known;
             customAccent.Color = Theme.Accent;
             customAccent.Selected = !known;
-            string cur = s.Highlight ?? "Yellow";
-            for (int i = 0; i < highlightSwatches.Count; i++)
-            {
-                highlightSwatches[i].Color = Theme.HighlightSample(i, Theme.Dark);
-                highlightSwatches[i].Selected = Theme.HighlightNames[i] == cur;
-            }
         }
 
         void PickTheme(Palette p)
@@ -565,7 +545,7 @@ namespace StudyNotes
     {
         readonly Settings s;
         readonly Action apply, more;
-        readonly List<Swatch> themes = new List<Swatch>(), accents = new List<Swatch>(), highlights = new List<Swatch>();
+        readonly List<Swatch> themes = new List<Swatch>(), accents = new List<Swatch>();
         readonly Swatch autoAccent;
         readonly Segmented size;
         readonly ToolTip tips = new ToolTip();
@@ -618,18 +598,6 @@ namespace StudyNotes
             }
             stack.Controls.Add(ar);
 
-            stack.Controls.Add(title("Highlighter"));
-            var hr = row();
-            for (int i = 0; i < Theme.HighlightNames.Length; i++)
-            {
-                string name = Theme.HighlightNames[i];
-                var b = new Swatch(Theme.HighlightSample(i, false)) { Square = true, Sample = "Abc", Size = new Size(sw, sw), Margin = new Padding(0, 0, px(4), 0) };
-                tips.SetToolTip(b, name);
-                b.Click += (o, e) => { s.Highlight = name; Changed(); };
-                highlights.Add(b); hr.Controls.Add(b);
-            }
-            stack.Controls.Add(hr);
-
             stack.Controls.Add(title("Note text size"));
             size = new Segmented(Zooms.Select(z => z + "%").ToArray()) { Width = px(11 * 42), Height = px(34), Margin = new Padding(0, 0, 0, px(12)) };
             size.Changed += (o, e) => { s.EditorZoom = Zooms[size.SelectedIndex]; Changed(); };
@@ -659,12 +627,6 @@ namespace StudyNotes
                 var nc = (NamedColor)b.Tag;
                 b.Color = Theme.Readable(nc.Color, Theme.Input, 3.0);
                 b.Selected = custom.HasValue && custom.Value.ToArgb() == nc.Color.ToArgb();
-            }
-            string cur = s.Highlight ?? "Yellow";
-            for (int i = 0; i < highlights.Count; i++)
-            {
-                highlights[i].Color = Theme.HighlightSample(i, Theme.Dark);
-                highlights[i].Selected = Theme.HighlightNames[i] == cur;
             }
             int zi = Array.IndexOf(Zooms, s.EditorZoom);
             size.SelectedIndex = zi < 0 ? 1 : zi;

@@ -33,9 +33,18 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
 ## Rules that are easy to break
-- **Notes are stored in canonical RTF**: text colour (30,30,30), highlight (255,236,139), white
-  background, Segoe UI. `Theme.ToDisplayRtf` maps them to the current theme on load, and
-  `Theme.ToStoredRtf` maps them back on save. Never save display colours or fonts.
+- **Notes are stored in canonical RTF**: text colour (30,30,30), white background, Segoe UI, each
+  highlight as its light colour (`HiLightSet`), each text colour as its light colour (`TxLightSet`)
+  and comments as (107,110,122) at 9pt italic. `Theme.ToDisplayRtf` maps them to the current
+  theme on load (dark themes use `HiDarkSet`/`TxDarkSet`, comments use the theme's SubText), and
+  `Theme.ToStoredRtf` maps them back on save. Never save display colours or fonts. A new note
+  colour needs a stored and a display entry in `StoredColors()`/`DisplayColors()`, distinct from
+  every other colour in both lists.
+- Opening a note runs `FixTextColors`, which turns any colour not in the theme's set (pasted text,
+  old notes) into the theme's text colour.
+- Settings.Highlight and Settings.TextColor are the last colours picked from the toolbar dropdowns
+  (the "pens"). Before 1.2 beta 2 all highlights were stored yellow and shown in Settings.Highlight;
+  `Settings.HighlightsPerText` marks that the one-time migration in `AppData.Fix` has run.
 - **Settings use DataContract**, which skips field initializers. A new setting must treat
   null, 0 or false as "use the default". Migrations go in `Settings.Fix()`.
 - **Fonts**: use `Theme.UiFont(size)`, never `new Font("Segoe UI", ...)`.

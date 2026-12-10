@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -17,7 +18,7 @@ namespace StudyNotes
         static Font H1Font { get { return Theme.H1Font; } }
         static Font H2Font { get { return Theme.H2Font; } }
 
-        class ToolInfo { public string Glyph, Text, Short; public bool Compact; }
+        class ToolInfo { public string Glyph, Text, Short; public bool Compact, Letter; public Func<Color> Bar; }
         readonly Dictionary<ToolStripItem, ToolInfo> toolInfo = new Dictionary<ToolStripItem, ToolInfo>();
         Font fSubject, fSubjectSel, fSmall, fNoteTitle, fNotePreview;
         int hoverSubject = -1, hoverNote = -1;
@@ -132,7 +133,9 @@ namespace StudyNotes
                 Item("Italic", Keys.Control | Keys.I, () => ToggleStyle(FontStyle.Italic)),
                 Item("Underline", Keys.Control | Keys.U, () => ToggleStyle(FontStyle.Underline)),
                 Item("Bullet list", Keys.Control | Keys.Shift | Keys.L, ToggleBullet),
+                Item("Text colour", Keys.Control | Keys.Shift | Keys.C, ToggleTextColor),
                 Item("Highlight", Keys.Control | Keys.Shift | Keys.H, ToggleHighlight),
+                Item("Add comment under the line...", Keys.Control | Keys.Shift | Keys.M, AddComment),
                 new ToolStripSeparator(),
                 Item("Insert flashcard line", Keys.Control | Keys.Shift | Keys.F, InsertCardTemplate),
                 Item("Hide selection for self-test  {{ }}", Keys.Control | Keys.Shift | Keys.B, WrapCloze),
@@ -194,6 +197,97 @@ namespace StudyNotes
             return b;
         }
 
+        /// A button that applies the last colour used, with an arrow that picks another one.
+        ToolStripSplitButton ColorTool(string text, string tip, Action act, string glyph, bool letter, Func<Color> bar, Action<ToolStripSplitButton> fill)
+        {
+            var b = new ToolStripSplitButton(text) { ToolTipText = tip, DisplayStyle = ToolStripItemDisplayStyle.Text, Padding = new Padding(4, 2, 4, 2), TextImageRelation = TextImageRelation.ImageBeforeText };
+            b.ButtonClick += (s, e) => { act(); if (curNote != null) editor.Focus(); };
+            b.DropDownItems.Add("(colours)"); // replaced when the menu opens
+            b.DropDownOpening += (s, e) => fill(b);
+            toolInfo[b] = new ToolInfo { Glyph = glyph, Text = text, Short = text, Compact = true, Letter = letter, Bar = bar };
+            return b;
+        }
+
+        void ResetColorMenu(ToolStripSplitButton b)
+        {
+            foreach (ToolStripItem old in b.DropDownItems) if (old.Image != null) old.Image.Dispose();
+            b.DropDownItems.Clear();
+            int px = (int)Math.Round(16 * Theme.Scale(this));
+            b.DropDown.ImageScalingSize = new Size(px, px);
+            b.DropDown.BackColor = Theme.DropBack;
+            b.DropDown.Renderer = tools.Renderer;
+        }
+
+        ToolStripMenuItem ColorItem(string name, Color c, bool check, Action act)
+        {
+            int px = (int)Math.Round(16 * Theme.Scale(this));
+            var mi = new ToolStripMenuItem(name, Theme.Dot(c, px)) { Checked = check, ForeColor = Theme.Text };
+            mi.Click += (s, e) => { act(); if (curNote != null) editor.Focus(); };
+            return mi;
+        }
+
+        void FillTextColors(ToolStripSplitButton b)
+        {
+            ResetColorMenu(b);
+            b.DropDownItems.Add(ColorItem("Automatic", Theme.Text, false, () => SetTextColor(-1)));
+            b.DropDownItems.Add(new ToolStripSeparator());
+            for (int i = 0; i < Theme.TextColorNames.Length; i++)
+            {
+                int k = i;
+                b.DropDownItems.Add(ColorItem(Theme.TextColorNames[i], Theme.TextColor(i), i == Theme.TextPen, () => PickTextColor(k)));
+            }
+        }
+
+        void FillHighlights(ToolStripSplitButton b)
+        {
+            ResetColorMenu(b);
+            for (int i = 0; i < Theme.HighlightNames.Length; i++)
+            {
+                int k = i;
+                b.DropDownItems.Add(ColorItem(Theme.HighlightNames[i], Theme.HighlightColor(i), i == Theme.HighlightPen, () => PickHighlight(k)));
+            }
+            b.DropDownItems.Add(new ToolStripSeparator());
+            var none = new ToolStripMenuItem("No highlight") { ForeColor = Theme.Text };
+            none.Click += (s, e) => { SetHighlight(-1); if (curNote != null) editor.Focus(); };
+            b.DropDownItems.Add(none);
+        }
+
+        /// A toolbar icon with a bar under it showing the colour the button applies.
+        Bitmap ColorToolImage(ToolInfo info, int px)
+        {
+            var bmp = new Bitmap(px, px);
+            int top = (int)Math.Round(px * 0.74);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                if (info.Letter)
+                {
+                    using (var f = Theme.UiFont(10f, FontStyle.Bold))
+                    using (var path = new GraphicsPath())
+                    using (var br = new SolidBrush(Theme.Text))
+                    {
+                        path.AddString(info.Glyph, f.FontFamily, (int)FontStyle.Bold, px, Point.Empty, StringFormat.GenericTypographic);
+                        var r = path.GetBounds();
+                        float k = Math.Min((top - 2) / r.Height, px * 0.8f / r.Width);
+                        using (var m = new Matrix())
+                        {
+                            m.Translate(px / 2f, (top - 1) / 2f);
+                            m.Scale(k, k);
+                            m.Translate(-(r.X + r.Width / 2), -(r.Y + r.Height / 2));
+                            path.Transform(m);
+                        }
+                        g.FillPath(br, path);
+                    }
+                }
+                else
+                    using (var gl = Theme.Glyph(info.Glyph, Theme.Text, top)) g.DrawImage(gl, (px - top) / 2, 0, top, top);
+                var bar = new RectangleF(px * 0.1f, top + px * 0.06f, px * 0.8f - 1, px - top - px * 0.06f - 1);
+                using (var br = new SolidBrush(info.Bar())) g.FillRectangle(br, bar);
+                using (var pen = new Pen(Theme.Blend(Theme.Text, info.Bar(), 0.25))) g.DrawRectangle(pen, bar.X, bar.Y, bar.Width, bar.Height);
+            }
+            return bmp;
+        }
+
         void BuildToolbar()
         {
             tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(8, 4, 8, 4), Font = Theme.UiFont(9.75f) };
@@ -205,7 +299,10 @@ namespace StudyNotes
             tools.Items.Add(Tool("I", "Italic (Ctrl+I)", () => ToggleStyle(FontStyle.Italic), FontStyle.Italic, "\uE8DB", null, true));
             tools.Items.Add(Tool("U", "Underline (Ctrl+U)", () => ToggleStyle(FontStyle.Underline), FontStyle.Underline, "\uE8DC", null, true));
             tools.Items.Add(Tool("• List", "Bullet list (Ctrl+Shift+L)", ToggleBullet, FontStyle.Regular, "\uE8FD", "List", true));
-            tools.Items.Add(Tool("Highlight", "Highlight (Ctrl+Shift+H)", ToggleHighlight, FontStyle.Regular, "\uE7E6", null, true));
+            tools.Items.Add(new ToolStripSeparator());
+            tools.Items.Add(ColorTool("Text colour", "Text colour (Ctrl+Shift+C). The arrow picks another colour.", ToggleTextColor, "A", true, () => Theme.TextColor(Theme.TextPen), FillTextColors));
+            tools.Items.Add(ColorTool("Highlight", "Highlight (Ctrl+Shift+H). The arrow picks another colour.", ToggleHighlight, "\uE7E6", false, () => Theme.Highlight, FillHighlights));
+            tools.Items.Add(Tool("Comment", "Add a comment under the line (Ctrl+Shift+M)", AddComment, FontStyle.Regular, "\uE90A", null, true));
             tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
             tools.Items.Add(Tool("+ Flashcard", "Insert a  term :: answer  line (Ctrl+Shift+F)", InsertCardTemplate, FontStyle.Regular, "\uE710", "Flashcard"));
@@ -306,6 +403,7 @@ namespace StudyNotes
                 DetectUrls = true, HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical, BulletIndent = 14
             };
             editor.TextChanged += (s, e) => { if (!loading && curNote != null) MarkDirty(); };
+            editor.KeyDown += EditorKeyDown;
             editor.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             emptyHint = new Label
             {
@@ -704,8 +802,7 @@ namespace StudyNotes
                     catch { editor.Text = n.PlainText; }
                 }
                 else editor.Text = n.PlainText ?? "";
-                editor.SelectAll();
-                editor.SelectionColor = Theme.Text;
+                FixTextColors(0, editor.TextLength);
                 editor.Select(0, 0);
                 editor.ClearUndo();
                 ApplyZoom();
@@ -947,13 +1044,122 @@ namespace StudyNotes
             MarkDirty();
         }
 
+        /// Gives text in an unknown colour (pasted text, or older notes) the theme's text colour,
+        /// and keeps text colours and comments. Splits the range only where colours are mixed.
+        void FixTextColors(int start, int len)
+        {
+            if (len <= 0) return;
+            editor.Select(start, len);
+            Color c = editor.SelectionColor;
+            if (!c.IsEmpty)
+            {
+                if (!Theme.IsNoteTextColor(c)) editor.SelectionColor = Theme.Text;
+                return;
+            }
+            if (len == 1) { editor.SelectionColor = Theme.Text; return; }
+            int half = len / 2;
+            FixTextColors(start, half);
+            FixTextColors(start + half, len - half);
+        }
+
+        /// The last picked colours are remembered and used by the toolbar buttons.
+        void PensChanged()
+        {
+            Theme.SetPens(data.Settings);
+            ApplyToolbar();
+            Storage.Save(data);
+        }
+
+        void PickTextColor(int i)
+        {
+            data.Settings.TextColor = Theme.TextColorNames[i];
+            PensChanged();
+            SetTextColor(i);
+        }
+
+        void PickHighlight(int i)
+        {
+            data.Settings.Highlight = Theme.HighlightNames[i];
+            PensChanged();
+            SetHighlight(i);
+        }
+
+        /// -1 = the theme's own text colour.
+        void SetTextColor(int i)
+        {
+            if (!CanFormat) return;
+            int len = editor.SelectionLength;
+            editor.SelectionColor = i < 0 ? Theme.Text : Theme.TextColor(i);
+            if (len > 0) editor.Select(editor.SelectionStart + len, 0); // show the new colour
+            MarkDirty();
+        }
+
+        void ToggleTextColor()
+        {
+            if (!CanFormat) return;
+            bool on = editor.SelectionColor.ToArgb() == Theme.TextColor(Theme.TextPen).ToArgb();
+            SetTextColor(on ? -1 : Theme.TextPen);
+        }
+
+        /// -1 = no highlight.
+        void SetHighlight(int i)
+        {
+            if (!CanFormat) return;
+            int len = editor.SelectionLength;
+            editor.SelectionBackColor = i < 0 ? Theme.Input : Theme.HighlightColor(i);
+            if (len > 0)
+            {
+                editor.Select(editor.SelectionStart + len, 0);
+                editor.SelectionBackColor = Theme.Input; // keep typing un-highlighted
+            }
+            MarkDirty();
+        }
+
         void ToggleHighlight()
         {
             if (!CanFormat) return;
-            bool on = Theme.IsHighlight(editor.SelectionBackColor);
-            editor.SelectionBackColor = on ? Theme.Input : Theme.Highlight;
-            if (editor.SelectionLength > 0) editor.Select(editor.SelectionStart + editor.SelectionLength, 0);
-            if (!on) editor.SelectionBackColor = Theme.Input; // keep typing un-highlighted
+            SetHighlight(Theme.IsHighlight(editor.SelectionBackColor) ? -1 : Theme.HighlightPen);
+        }
+
+        /// Adds a comment as a small, faint line under the line the selection ends on.
+        void AddComment()
+        {
+            if (!CanFormat) return;
+            string text = InputDialog.Ask(this, "Add comment", "Comment:");
+            if (text == null) return;
+            text = text.Replace("\r", " ").Replace("\n", " ");
+            int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
+            string t = editor.Text;
+            int last = Math.Min(t.Length, l0 > 0 ? s0 + l0 - 1 : s0);
+            int lineEnd = last >= t.Length ? t.Length : t.IndexOf('\n', last);
+            if (lineEnd < 0) lineEnd = t.Length;
+            int lineStart = lineEnd == 0 ? 0 : t.LastIndexOf('\n', lineEnd - 1) + 1;
+            editor.Select(lineStart, 0);
+            int indent = editor.SelectionIndent + (editor.SelectionBullet ? editor.BulletIndent : 0);
+            editor.Select(lineEnd, 0);
+            editor.SelectedText = "\n" + text;
+            editor.Select(lineEnd + 1, text.Length);
+            editor.SelectionBullet = false;
+            editor.SelectionIndent = indent + (int)Math.Round(12 * Theme.Scale(this));
+            editor.SelectionFont = Theme.CommentFont;
+            editor.SelectionColor = Theme.CommentColor;
+            editor.SelectionBackColor = Theme.Input;
+            editor.Select(s0, l0);
+            MarkDirty();
+        }
+
+        /// Enter at the end of a comment starts a normal line, not another comment.
+        void EditorKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
+            if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
+            int p = editor.SelectionStart;
+            if (p < editor.TextLength && editor.Text[p] != '\n') return;
+            e.SuppressKeyPress = true;
+            editor.SelectedText = "\n";
+            editor.SelectionIndent = 0;
+            editor.SelectionFont = BodyFont;
+            editor.SelectionColor = Theme.Text;
             MarkDirty();
         }
 
@@ -1119,7 +1325,7 @@ namespace StudyNotes
                 }
                 else
                 {
-                    b.Image = Theme.Glyph(info.Glyph, Theme.Text, px);
+                    b.Image = info.Bar != null ? ColorToolImage(info, px) : Theme.Glyph(info.Glyph, Theme.Text, px);
                     bool iconOnly = style == "icons" || info.Compact;
                     b.DisplayStyle = iconOnly ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
                     b.Text = iconOnly ? info.Text : info.Short;
@@ -1138,7 +1344,7 @@ namespace StudyNotes
             searchBox.Width = (int)(190 * k);
             tagBox.Width = (int)(130 * k);
             foreach (ToolStripItem it in tools.Items)
-                if (it is ToolStripButton || it is ToolStripDropDownButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
+                if (it is ToolStripButton || it is ToolStripDropDownButton || it is ToolStripSplitButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
         }
 
         int editorSide;
@@ -1407,7 +1613,7 @@ namespace StudyNotes
 @"This note shows you around. Edit it, or delete it when you're done (right-click it in the list).
 ## Writing notes
 - Make a subject for each class with the + next to SUBJECTS, then add notes with the + next to NOTES (Ctrl+N).
-- Use the toolbar for headings, bold, bullet lists and highlighting.
+- Use the toolbar for headings, bold, bullet lists, text colours, highlighting and comments. The arrow next to Text colour or Highlight picks another colour.
 - Everything saves automatically as you type.
 - Add tags anywhere, like #exam or #confusing, then filter by tag using the box at the top right.
 ## Flashcards
@@ -1440,7 +1646,9 @@ FORMATTING
   Ctrl+0              Normal text
   Ctrl+B / I / U      Bold / Italic / Underline
   Ctrl+Shift+L        Bullet list
-  Ctrl+Shift+H        Highlight
+  Ctrl+Shift+C        Text colour (the last colour picked)
+  Ctrl+Shift+H        Highlight (the last colour picked)
+  Ctrl+Shift+M        Add a comment under the line
   Ctrl+Shift+F        Insert a flashcard line (Term :: Answer)
   Ctrl+Shift+B        Hide the selected words for self-test {{ }}
 
