@@ -17,7 +17,9 @@ Try new features before everyone else. Betas may have rough edges.
 - To leave the beta, download a stable version above. Your notes stay as they are.
 - Stable versions never offer betas.
 
-_No beta right now._
+| Version | Download | Release notes |
+|---|---|---|
+| **1.2 beta 1** (latest) | [StudyNotes.exe](https://github.com/ifwdusk/study-notes/raw/main/downloads/beta/v1.2-beta.1/StudyNotes.exe) or [StudyNotes-1.2-beta.1.zip](https://github.com/ifwdusk/study-notes/raw/main/downloads/beta/v1.2-beta.1/StudyNotes-1.2-beta.1.zip) | [notes](https://github.com/ifwdusk/study-notes/releases/tag/v1.2-beta.1) |
 
 ## Good to know
 
