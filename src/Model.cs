@@ -43,6 +43,7 @@ namespace StudyNotes
         [DataMember] public string Id = Guid.NewGuid().ToString("N");
         [DataMember] public string Name = "Exam"; // e.g. Midterm, Final, Quiz 3
         [DataMember] public string Date;          // yyyy-MM-dd
+        [DataMember] public string Added = DateTime.Today.ToString("yyyy-MM-dd"); // null for exams added before 1.5
 
         public DateTime? When() { return ParseDay(Date); }
 
@@ -135,8 +136,36 @@ namespace StudyNotes
         [DataMember] public int CardsReviewed;
         [DataMember] public int QuizQuestions;
         [DataMember] public int NotesEdited;
+        // per hour of the day (0-23), recorded from 1.5 on; null before
+        [DataMember] public int[] HourMinutes;  // minutes studied
+        [DataMember] public int[] HourAnswers;  // flashcard and quiz answers
+        [DataMember] public int[] HourCorrect;  // answers that were right
+
+        public void EnsureHours()
+        {
+            if (HourMinutes == null || HourMinutes.Length != 24) HourMinutes = new int[24];
+            if (HourAnswers == null || HourAnswers.Length != 24) HourAnswers = new int[24];
+            if (HourCorrect == null || HourCorrect.Length != 24) HourCorrect = new int[24];
+        }
 
         public bool Active { get { return FocusMinutes > 0 || CardsReviewed > 0 || QuizQuestions > 0 || NotesEdited > 0; } }
+    }
+
+    /// A wrong answer in Review or a Quiz, kept in the mistake journal.
+    [DataContract]
+    public class Mistake
+    {
+        public static readonly string[] Reasons = { "Didn't know it", "Forgot it", "Mixed it up", "Misread the question", "Careless slip" };
+
+        [DataMember] public string Id = Guid.NewGuid().ToString("N");
+        [DataMember] public string When;      // yyyy-MM-ddTHH:mm:ss
+        [DataMember] public string SubjectId;
+        [DataMember] public string CardKey;
+        [DataMember] public string Front, Back;
+        [DataMember] public string Given;     // the quiz answer given; null in Review
+        [DataMember] public string Source;    // "Review" or "Quiz"
+        [DataMember] public string Reason;    // one of Reasons, or null when not given
+        [DataMember] public string Note;
     }
 
     [DataContract]
@@ -196,6 +225,7 @@ namespace StudyNotes
         [DataMember] public List<DayLog> Log = new List<DayLog>();
         [DataMember] public Settings Settings = new Settings();
         [DataMember] public List<string> PlanDone = new List<string>(); // planned study sessions ticked off (Planner keys)
+        [DataMember] public List<Mistake> Mistakes = new List<Mistake>(); // the mistake journal, oldest first
         public Dictionary<string, CardState> Index; // not saved
 
         public void Fix()
@@ -205,6 +235,7 @@ namespace StudyNotes
             if (Log == null) Log = new List<DayLog>();
             if (Settings == null) Settings = new Settings();
             if (PlanDone == null) PlanDone = new List<string>();
+            if (Mistakes == null) Mistakes = new List<Mistake>();
             if (Settings.FocusMinutes <= 0) Settings.FocusMinutes = 25;
             if (Settings.BreakMinutes <= 0) Settings.BreakMinutes = 5;
             if (Settings.LongBreakMinutes <= 0) Settings.LongBreakMinutes = 15;
@@ -250,6 +281,41 @@ namespace StudyNotes
             var d = Log.FirstOrDefault(x => x.Date == key);
             if (d == null) { d = new DayLog { Date = key }; Log.Add(d); }
             return d;
+        }
+
+        /// Adds study time to today, spread over the hours it covered.
+        public void AddStudyMinutes(int mins, DateTime start)
+        {
+            if (mins <= 0) return;
+            var t = Today();
+            t.FocusMinutes += mins;
+            t.EnsureHours();
+            for (int i = 0; i < mins; i++) t.HourMinutes[start.AddMinutes(i).Hour]++;
+        }
+
+        /// Records a flashcard or quiz answer, for the time-of-day stats.
+        public void AddAnswer(bool right)
+        {
+            var t = Today();
+            t.EnsureHours();
+            int h = DateTime.Now.Hour;
+            t.HourAnswers[h]++;
+            if (right) t.HourCorrect[h]++;
+        }
+
+        public const int MaxMistakes = 3000;
+
+        /// Saves a wrong answer to the mistake journal and returns it, so a reason can be added.
+        public Mistake AddMistake(Card c, string given, string source)
+        {
+            var m = new Mistake
+            {
+                When = DateTime.Now.ToString("s"), SubjectId = c.Subject.Id, CardKey = c.Key,
+                Front = c.Front, Back = c.Back, Given = given, Source = source,
+            };
+            Mistakes.Add(m);
+            if (Mistakes.Count > MaxMistakes) Mistakes.RemoveRange(0, Mistakes.Count - MaxMistakes);
+            return m;
         }
 
         public DayLog Day(DateTime date)

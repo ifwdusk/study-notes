@@ -55,7 +55,7 @@ namespace StudyNotes
             {
                 watch.Stop();
                 int mins = (int)Math.Round(watch.Elapsed.TotalMinutes);
-                if (mins > 0 && !focusTimerRunning()) Data.Today().FocusMinutes += mins;
+                if (mins > 0 && !focusTimerRunning()) Data.AddStudyMinutes(mins, DateTime.Now - watch.Elapsed);
                 SaveAll();
             };
         }
@@ -97,6 +97,7 @@ namespace StudyNotes
         Card current;
         bool revealed;
         int done;
+        readonly MistakeBar mistakeBar;
 
         public ReviewForm(AppData data, Action save, Func<bool> focusRunning, Subject initial)
             : base("Review flashcards", data, save, focusRunning, initial)
@@ -132,7 +133,9 @@ namespace StudyNotes
             bottom.Controls.Add(show);
             bottom.Resize += (s, e) => CenterBottom(bottom);
 
+            mistakeBar = new MistakeBar(save, () => { if (show.Visible) show.Focus(); else if (gradeBar.Visible) grades[2].Focus(); });
             Controls.Add(card);
+            Controls.Add(mistakeBar);
             Controls.Add(source);
             Controls.Add(bottom);
             Controls.Add(TopBar);
@@ -164,6 +167,7 @@ namespace StudyNotes
             Shuffle(reviews);
             queue = reviews.Concat(fresh).ToList();
             done = 0;
+            mistakeBar.Clear();
             if (all.Count == 0) { Finish(NoCardsMessage); return; }
             if (queue.Count == 0) { Finish("Nothing due right now. Nice work!\n\nCome back tomorrow, or try a Quiz to keep practising."); return; }
             Next();
@@ -203,6 +207,8 @@ namespace StudyNotes
         {
             if (current == null || !revealed) return;
             Cards.Grade(Data, current, g);
+            Data.AddAnswer(g > 0);
+            if (g == 0) mistakeBar.Ask(Data.AddMistake(current, null, "Review"));
             queue.RemoveAt(0);
             if (g == 0) queue.Insert(Math.Min(queue.Count, 3), current); // see it again shortly
             else { done++; Data.Today().CardsReviewed++; }
@@ -218,6 +224,7 @@ namespace StudyNotes
             back.Text = "";
             source.Text = "";
             show.Visible = false; gradeBar.Visible = false;
+            mistakeBar.Clear();
             Progress.Text = done + " reviewed";
         }
     }
@@ -232,17 +239,21 @@ namespace StudyNotes
         List<Card> pool = new List<Card>(), questions = new List<Card>();
         int index, score;
         bool answered;
+        readonly MistakeBar mistakeBar;
+        readonly List<Card> only; // practising chosen cards (from the mistake journal), or null
 
-        public QuizForm(AppData data, Action save, Func<bool> focusRunning, Subject initial)
-            : base("Quiz", data, save, focusRunning, initial)
+        public QuizForm(AppData data, Action save, Func<bool> focusRunning, Subject initial, List<Card> practise = null)
+            : base(practise == null ? "Quiz" : "Practise your mistakes", data, save, focusRunning, initial)
         {
+            only = practise;
             modePick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, Location = new Point(340, 12) };
             modePick.Items.AddRange(new object[] { "Multiple choice", "Type the answer" });
             modePick.SelectedIndex = 0;
             countPick = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110, Location = new Point(500, 12) };
             countPick.Items.AddRange(new object[] { "10 questions", "20 questions", "All cards" });
-            countPick.SelectedIndex = 0;
+            countPick.SelectedIndex = only != null ? 2 : 0;
             TopBar.Controls.Add(modePick); TopBar.Controls.Add(countPick);
+            if (only != null) SubjectPick.Enabled = false;
             modePick.SelectedIndexChanged += (s, e) => Restart();
             countPick.SelectedIndexChanged += (s, e) => Restart();
 
@@ -271,13 +282,23 @@ namespace StudyNotes
             bottom.Resize += (s, e) => nextBtn.Location = new Point((bottom.Width - nextBtn.Width) / 2, 10);
 
             // reverse order because of Dock=Top stacking
+            mistakeBar = new MistakeBar(save, () => { if (nextBtn.Visible) nextBtn.Focus(); else if (Typed) answerBox.Focus(); });
             Controls.Add(feedback);
             Controls.Add(typePanel);
             Controls.Add(options);
             Controls.Add(question);
             Controls.Add(source);
+            Controls.Add(mistakeBar);
             Controls.Add(bottom);
             Controls.Add(TopBar);
+            Size = new Size(820, 720);   // room for the mistake bar under the answers
+            MinimumSize = new Size(600, 560);
+            Load += (s, e) =>
+            {
+                // at high display scaling 720 can be taller than the screen; keep it inside the work area
+                var wa = Screen.FromControl(Owner ?? (Control)this).WorkingArea;
+                if (Height > wa.Height) { Height = wa.Height; CenterToParent(); }
+            };
 
             KeyDown += (s, e) =>
             {
@@ -297,8 +318,16 @@ namespace StudyNotes
 
         protected override void Restart()
         {
-            pool = Cards.Extract(Data, SelectedSubject);
+            pool = Cards.Extract(Data, only != null ? null : SelectedSubject);
             questions = new List<Card>(pool);
+            if (only != null)
+            {
+                // the chosen cards are the questions; the rest of their subjects supply wrong options
+                var keys = new HashSet<string>(only.Select(c => c.Key));
+                var subjects = new HashSet<Subject>(only.Select(c => c.Subject));
+                questions = pool.Where(c => keys.Contains(c.Key)).ToList();
+                pool = pool.Where(c => subjects.Contains(c.Subject)).ToList();
+            }
             Shuffle(questions);
             int n = countPick.SelectedIndex == 0 ? 10 : countPick.SelectedIndex == 1 ? 20 : questions.Count;
             questions = questions.Take(n).ToList();
@@ -321,6 +350,7 @@ namespace StudyNotes
             question.Height = 170;
             question.Text = c.Front;
             feedback.Text = "";
+            mistakeBar.Clear();
             nextBtn.Visible = false;
             Progress.Text = "Question " + (i + 1) + " of " + questions.Count + "   ·   Score " + score;
             options.Controls.Clear();
@@ -361,7 +391,7 @@ namespace StudyNotes
                 if ((string)o.Tag == c.Back) { o.BackColor = Theme.Good; o.ForeColor = Color.White; }
                 else if (o == b) { o.BackColor = Theme.Bad; o.ForeColor = Color.White; }
             }
-            Mark(right, false, c);
+            Mark(right, false, c, (string)b.Tag);
         }
 
         void CheckTyped()
@@ -371,14 +401,16 @@ namespace StudyNotes
             bool close;
             bool right = Cards.AnswerMatches(answerBox.Text, c.Back, out close);
             answerBox.Enabled = false; submit.Enabled = false;
-            Mark(right, close, c);
+            Mark(right, close, c, answerBox.Text.Trim());
         }
 
-        void Mark(bool right, bool close, Card c)
+        void Mark(bool right, bool close, Card c, string given)
         {
             answered = true;
             if (right) score++;
             Data.Today().QuizQuestions++;
+            Data.AddAnswer(right);
+            if (!right) mistakeBar.Ask(Data.AddMistake(c, given, "Quiz"));
             feedback.ForeColor = right ? Theme.Good : Theme.Bad;
             feedback.Text = right ? (close ? "Close enough! The answer is: " + c.Back : "Correct!") : "Not quite. The answer is: " + c.Back;
             Progress.Text = "Question " + (index + 1) + " of " + questions.Count + "   ·   Score " + score;
@@ -409,6 +441,7 @@ namespace StudyNotes
             question.Height = 260;
             question.Text = msg;
             feedback.Text = ""; source.Text = "";
+            mistakeBar.Clear();
             options.Controls.Clear(); options.Visible = false;
             TypePanel.Visible = false;
             nextBtn.Visible = false;

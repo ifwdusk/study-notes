@@ -38,6 +38,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
 | Import.cs | Pictures (RTF encoding), NoteBuilder, Quizlet/Anki and .docx import, OCR, import dialogs |
 | Calendar.cs | Planner (review sessions before exams, .ics export), ExamDialog (exams and homework), CalendarForm (Ctrl+Shift+D) |
+| Insights.cs | Mastery (card strength), exam readiness, time-of-day stats; used by StatsForm, the Calendar and the status bar |
+| Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
@@ -75,6 +77,18 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   as `before-restore-<time>.json` in the data folder.
 - Flat checkboxes get the colour of the surface behind them (`Theme.OpaqueCheckBack`). On a
   transparent background the box is drawn white with the tick in the text colour, which hid the tick in dark themes.
+- **Stats data**: `DayLog.HourMinutes/HourAnswers/HourCorrect` (24 entries, null before 1.5) are
+  filled only through `AppData.AddStudyMinutes` and `AddAnswer`; use those, never `FocusMinutes++`.
+  Card strength is Interval/21 capped at 1 (lapsed = 0, overdue fades). Readiness = 75% mastery +
+  25% review sessions done since `Exam.Added` (null for older exams: the last 7 days), minus up to
+  25% for due cards. Red/yellow/green cut-offs are `Insights.Weak` (0.40) and `Strong` (0.75).
+- **Mistakes**: `AppData.Mistakes` (capped at `MaxMistakes`) gets an entry from `AddMistake` for
+  every Again in Review and every wrong Quiz answer; the reason and note are filled in later.
+  "Practise these" opens `QuizForm` with a card list, because a quiz doesn't change SRS schedules.
+- To look at a window while the user is busy on the PC (a game, full screen), don't use drive.ps1:
+  render it off-screen without activation, like scratch `renderstats.ps1` (a subclass with
+  ShowWithoutActivation and WS_EX_NOACTIVATE at -5000,-5000, then DrawToBitmap). Add-Type only
+  takes a reference path ending in .dll, so copy StudyNotes.exe to a .dll first.
 - **Settings use DataContract**, which skips field initializers. A new setting must treat
   null, 0 or false as "use the default". Migrations go in `Settings.Fix()`.
 - **Fonts**: use `Theme.UiFont(size)`, never `new Font("Segoe UI", ...)`.
@@ -113,10 +127,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 ## Release state (update after every release)
 - Latest stable: **v1.4** (calendar, exams and homework, study planner, .ics export, date import,
   backup and restore; Calendar is an icon at the bottom left and the streak opens Stats).
-- Latest beta: **v1.4-beta.2**, the same features as 1.4 apart from the status bar change. The README's
-  beta link says "No beta right now" until 1.5 beta 1.
-- Program.cs currently says 1.4.0.
-- Next: 1.5 (see the roadmap).
+- Latest beta: **v1.5-beta.1**, all of 1.5: tabbed Stats (Overview, Mastery heatmap, Time of day,
+  Exam readiness) and the mistake journal. The README's beta link points at it.
+- Program.cs currently says 1.5.0 (beta 1).
+- Next: fixes in more 1.5 betas if needed, then stable 1.5. At 1.5 stable, add the Stats dashboard and
+  mistake journal to README's feature list.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google

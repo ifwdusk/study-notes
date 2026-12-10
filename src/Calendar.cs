@@ -48,6 +48,22 @@ namespace StudyNotes
             return list.OrderBy(p => p.Date).ThenBy(p => p.Subject.Name).ToList();
         }
 
+        /// Every session for one exam, past ones included, ticked or not.
+        public static List<PlanSession> For(AppData data, Subject s, Exam e)
+        {
+            var done = new HashSet<string>(data.PlanDone ?? new List<string>());
+            var list = new List<PlanSession>();
+            var when = e.When();
+            if (!when.HasValue) return list;
+            foreach (int k in DaysBefore)
+            {
+                var p = new PlanSession { Subject = s, Exam = e, Date = when.Value.AddDays(-k), DaysBefore = k };
+                p.Done = done.Contains(p.Key);
+                list.Add(p);
+            }
+            return list;
+        }
+
         public static void SetDone(AppData data, PlanSession p, bool done)
         {
             data.PlanDone.Remove(p.Key);
@@ -167,6 +183,7 @@ namespace StudyNotes
         DateTime month, selected;
         List<PlanSession> sessions;
         Dictionary<DateTime, int> due;
+        List<Card> allCards = new List<Card>();
         int hoverCell = -1;
 
         public CalendarForm(AppData d, Action saveData, Action<Subject> openReview)
@@ -242,7 +259,8 @@ namespace StudyNotes
             sessions = Planner.Sessions(data);
             // cards due per day; overdue and new cards count as due today
             due = new Dictionary<DateTime, int>();
-            foreach (var c in Cards.Extract(data))
+            allCards = Cards.Extract(data);
+            foreach (var c in allCards)
             {
                 var st = Cards.State(data, c, false);
                 DateTime day;
@@ -470,6 +488,11 @@ namespace StudyNotes
                     var s = t.Item1; var ex = t.Item2;
                     var row = Row(w);
                     row.Controls.Add(new Label { Text = ex.Label(s), AutoSize = true, Font = Theme.UiFont(10f, FontStyle.Bold), Margin = new Padding(0, 4, 8, 0) });
+                    if (selected >= DateTime.Today)
+                    {
+                        var r = Insights.For(data, s, ex, allCards);
+                        if (r.Known) row.Controls.Add(new Label { Text = r.Percent + "% ready", AutoSize = true, Tag = "sub", Margin = new Padding(0, 5, 8, 0) });
+                    }
                     row.Controls.Add(Link("Change", () => EditExam(s, ex)));
                     row.Controls.Add(Link("Remove", () => RemoveExam(s, ex)));
                     dayItems.Controls.Add(row);

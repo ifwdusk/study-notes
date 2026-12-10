@@ -45,6 +45,8 @@ translated to the current theme and font on screen, so changing the look never c
 - src/Cards.cs: flashcard extraction ("term :: answer" and {{cloze}}) and spaced repetition
 - src/StudyForms.cs: Review and Quiz windows
 - src/ExtraForms.cs: Self-test and Stats windows
+- src/Insights.cs: mastery, exam readiness and time-of-day figures
+- src/Mistakes.cs: the mistake journal and the bar that asks why after a wrong answer
 - src/Calendar.cs: calendar window, exam dialog, study planner and .ics export
 - src/DateImport.cs: finding exam and homework dates in a syllabus or .ics file
 - src/Import.cs: pictures, imports (Quizlet, Anki, .docx) and text recognition

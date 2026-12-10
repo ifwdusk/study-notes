@@ -158,6 +158,7 @@ namespace StudyNotes
                 Item("Pomodoro settings...", Keys.None, PomodoroSettings),
                 new ToolStripSeparator(),
                 Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats),
+                Item("Mistake journal", Keys.Control | Keys.Shift | Keys.J, OpenMistakes),
                 Item("Calendar and study plan", Keys.Control | Keys.Shift | Keys.D, OpenCalendar),
             });
             var view = new ToolStripMenuItem("&View");
@@ -1765,10 +1766,22 @@ namespace StudyNotes
             using (var f = new SelfTestForm(curNote)) f.ShowDialog(this);
         }
 
+        void OpenMistakes()
+        {
+            SaveCurrent();
+            List<Card> practise = null;
+            using (var f = new MistakeForm(data, SaveAll, cards => practise = cards)) f.ShowDialog(this);
+            if (practise != null)
+                using (var q = new QuizForm(data, SaveAll, () => FocusRunning, null, practise)) q.ShowDialog(this);
+            UpdateStatus();
+        }
+
         void OpenStats()
         {
             SaveCurrent();
-            using (var f = new StatsForm(data)) f.ShowDialog(this);
+            Note open = null;
+            using (var f = new StatsForm(data, n => open = n)) f.ShowDialog(this);
+            if (open != null && data.SubjectOf(open) != null) SelectNote(open);
         }
 
         void CheckForUpdates(bool quiet)
@@ -2004,11 +2017,17 @@ namespace StudyNotes
             var t = data.Day(DateTime.Today);
             int mins = t == null ? 0 : t.FocusMinutes;
             todayLabel.Text = "Today: " + (mins < 60 ? mins + " min" : (mins / 60) + "h " + (mins % 60) + "m") + " studied";
-            int due = Cards.Extract(data).Count(c => Cards.IsDue(data, c));
+            var cards = Cards.Extract(data);
+            int due = cards.Count(c => Cards.IsDue(data, c));
             dueLabel.Text = due == 0 ? "No cards due" : due + " card" + (due == 1 ? "" : "s") + " due  (Ctrl+R)";
             dueLabel.ForeColor = due > 0 ? Theme.Accent : Theme.Text;
             var next = data.Subjects.Where(s => s.DaysToExam().HasValue && s.DaysToExam().Value >= 0).OrderBy(s => s.DaysToExam().Value).FirstOrDefault();
             examLabel.Text = next == null ? "" : "Next exam: " + next.Name + ", " + Subject.ExamText(next.DaysToExam().Value).Replace("exam ", "");
+            if (next != null)
+            {
+                var r = Insights.For(data, next, next.NextExam(), cards);
+                if (r.Known) examLabel.Text += "  \u00B7  " + r.Percent + "% ready";
+            }
             examLabel.ForeColor = next != null && next.DaysToExam().Value <= 7 ? Theme.Bad : Theme.Text;
         }
 
@@ -2045,7 +2064,7 @@ namespace StudyNotes
                     if (focusSecs >= 60)
                     {
                         focusSecs = 0;
-                        data.Today().FocusMinutes++;
+                        data.AddStudyMinutes(1, DateTime.Now.AddSeconds(-59));
                         Storage.Save(data);
                         UpdateStatus();
                     }
@@ -2209,6 +2228,7 @@ STUDY
   Ctrl+T              Self-test the current note
   Ctrl+Shift+D        Calendar: exams and study plan
   Ctrl+Shift+S        Stats
+  Ctrl+Shift+J        Mistake journal
   F5 / Shift+F5       Start-pause / reset the Pomodoro timer
 
 IN REVIEW
