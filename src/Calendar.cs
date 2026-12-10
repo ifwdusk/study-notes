@@ -195,7 +195,7 @@ namespace StudyNotes
             Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(1140, 720);
-            MinimumSize = new Size(960, 560);
+            MinimumSize = new Size(800, 520);
             ShowInTaskbar = false;
             KeyPreview = true;
             KeyDown += OnKey;
@@ -250,9 +250,20 @@ namespace StudyNotes
             Controls.Add(grid);
             Controls.Add(side);
             Controls.Add(top);
+            // the day panel gives up some width to the month when space is short
+            Resize += (s, e) =>
+            {
+                float k = Theme.Scale(this);
+                bool small = ClientSize.Width < 1000 * k;
+                int w = (int)((small ? 260 : 320) * k);
+                if (side.Width != w) side.Width = w;
+                if (small != narrow) { narrow = small; ShowMonth(month); }
+            };
             Load += (s, e) => { Theme.Apply(this); Reload(); };
             ResumeLayout(false);
         }
+
+        bool narrow;   // short month names when the page is narrow
 
         void Reload()
         {
@@ -277,7 +288,7 @@ namespace StudyNotes
         void ShowMonth(DateTime m)
         {
             month = new DateTime(m.Year, m.Month, 1);
-            monthLabel.Text = month.ToString("MMMM yyyy");
+            monthLabel.Text = month.ToString(narrow ? "MMM yyyy" : "MMMM yyyy");
             grid.Invalidate();
         }
 
@@ -587,11 +598,11 @@ namespace StudyNotes
 
         void AddExam(DateTime day)
         {
-            if (data.Subjects.Count == 0) { MessageBox.Show(this, "Add a subject first, then you can give it exams.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (data.Subjects.Count == 0) { Msg.Show(this, "Add a subject first, then you can give it exams.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (day < DateTime.Today) day = DateTime.Today.AddDays(14);
             using (var d = new ExamDialog("Add exam", data.Subjects, null, "Exam", day))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 d.Subject.Exams.Add(new Exam { Name = d.ExamName, Date = d.Date.ToString("yyyy-MM-dd") });
                 d.Subject.SyncExamDate();
                 save();
@@ -604,7 +615,7 @@ namespace StudyNotes
         {
             using (var d = new ExamDialog("Change exam", data.Subjects, s, ex.Name, ex.When() ?? DateTime.Today))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 ex.Name = d.ExamName;
                 ex.Date = d.Date.ToString("yyyy-MM-dd");
                 if (d.Subject != s) { s.Exams.Remove(ex); d.Subject.Exams.Add(ex); s.SyncExamDate(); }
@@ -617,7 +628,7 @@ namespace StudyNotes
 
         void RemoveExam(Subject s, Exam ex)
         {
-            if (MessageBox.Show(this, "Remove " + ex.Label(s) + " on " + selected.ToString("d MMMM") + "?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Msg.Show(this, "Remove " + ex.Label(s) + " on " + selected.ToString("d MMMM") + "?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             s.Exams.Remove(ex);
             s.SyncExamDate();
             save();
@@ -628,11 +639,11 @@ namespace StudyNotes
 
         void AddHomework(DateTime day)
         {
-            if (data.Subjects.Count == 0) { MessageBox.Show(this, "Add a subject first, then you can give it homework.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (data.Subjects.Count == 0) { Msg.Show(this, "Add a subject first, then you can give it homework.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (day < DateTime.Today) day = DateTime.Today.AddDays(7);
             using (var d = new ExamDialog("Add homework", data.Subjects, null, "Homework", day, true))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 d.Subject.Homework.Add(new HomeworkItem { Name = d.ExamName, Due = d.Date.ToString("yyyy-MM-dd") });
                 save();
                 Select(d.Date);
@@ -644,7 +655,7 @@ namespace StudyNotes
         {
             using (var d = new ExamDialog("Change homework", data.Subjects, s, h.Name, h.When() ?? DateTime.Today, true))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 h.Name = d.ExamName;
                 h.Due = d.Date.ToString("yyyy-MM-dd");
                 if (d.Subject != s) { s.Homework.Remove(h); d.Subject.Homework.Add(h); }
@@ -656,7 +667,7 @@ namespace StudyNotes
 
         void RemoveHomework(Subject s, HomeworkItem h)
         {
-            if (MessageBox.Show(this, "Remove " + h.Label(s) + ", due " + h.When().Value.ToString("d MMMM") + "?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Msg.Show(this, "Remove " + h.Label(s) + ", due " + h.When().Value.ToString("d MMMM") + "?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             s.Homework.Remove(h);
             save();
             Reload();
@@ -664,10 +675,10 @@ namespace StudyNotes
 
         void ImportDates()
         {
-            if (data.Subjects.Count == 0) { MessageBox.Show(this, "Add a subject first, then you can import its exam and homework dates.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (data.Subjects.Count == 0) { Msg.Show(this, "Add a subject first, then you can import its exam and homework dates.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             using (var d = new DateImportDialog(data))
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowInApp(this) != DialogResult.OK) return;
                 int n = d.AddChosen();
                 if (n == 0) return;
                 save();
@@ -683,13 +694,13 @@ namespace StudyNotes
             bool anyHomework = data.Subjects.Any(s => s.Homework != null && s.Homework.Any(h => !h.Done));
             if (!anyExam && !anyHomework)
             {
-                MessageBox.Show(this, "There's nothing to export yet. Add an exam or homework first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Msg.Show(this, "There's nothing to export yet. Add an exam or homework first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             bool withSessions, withHomework;
             using (var q = new ExportCalendarDialog(anyHomework))
             {
-                if (q.ShowDialog(this) != DialogResult.OK) return;
+                if (q.ShowInApp(this) != DialogResult.OK) return;
                 withSessions = q.IncludeSessions;
                 withHomework = q.IncludeHomework;
             }
@@ -699,7 +710,7 @@ namespace StudyNotes
                 try
                 {
                     System.IO.File.WriteAllText(d.FileName, Planner.ToIcs(data, withSessions, withHomework), new UTF8Encoding(false));
-                    MessageBox.Show(this, "Saved. To add it:\n\n" +
+                    Msg.Show(this, "Saved. To add it:\n\n" +
                         "Google Calendar: Settings > Import & export > Import, and choose this file.\n" +
                         "Outlook: open the file, or File > Open & Export > Import/Export.\n" +
                         "Apple Calendar: File > Import.\n\n" +
@@ -707,7 +718,7 @@ namespace StudyNotes
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "The file couldn't be saved.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Msg.Show(this, "The file couldn't be saved.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }

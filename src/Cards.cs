@@ -14,7 +14,8 @@ namespace StudyNotes
         public Subject Subject;
         public Note Note;
         public bool IsCloze;
-        public string Key { get { return Subject.Id + "|" + Cards.Normalize(Front) + (IsCloze ? "|" + Cards.Normalize(Back) : ""); } }
+        string key;
+        public string Key { get { return key ?? (key = Subject.Id + "|" + Cards.Normalize(Front) + (IsCloze ? "|" + Cards.Normalize(Back) : "")); } }
     }
 
     public static class Cards
@@ -32,6 +33,12 @@ namespace StudyNotes
             return sb.ToString().Trim();
         }
 
+        // Each note's cards, kept until its text or subject changes: the status bar and the
+        // note's info line ask for them after every edit, and only one note changes at a time.
+        sealed class Parsed { public string Text; public Subject Subject; public List<Card> Cards; }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Note, Parsed> parsed =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Note, Parsed>();
+
         /// Lines "front :: back" become cards; lines with {{hidden}} become fill-in-the-blank cards.
         public static List<Card> Extract(AppData data, Subject only = null)
         {
@@ -39,41 +46,59 @@ namespace StudyNotes
             foreach (var s in data.Subjects)
             {
                 if (only != null && s != only) continue;
-                foreach (var n in s.Notes)
+                foreach (var n in s.Notes) list.AddRange(Of(s, n));
+            }
+            return list;
+        }
+
+        /// The cards in one note.
+        public static List<Card> Of(Subject s, Note n)
+        {
+            string text = n.PlainText ?? "";
+            Parsed p;
+            if (parsed.TryGetValue(n, out p))
+            {
+                if (p.Subject == s && (ReferenceEquals(p.Text, text) || p.Text == text)) { p.Text = text; return p.Cards; }
+                parsed.Remove(n);
+            }
+            p = new Parsed { Text = text, Subject = s, Cards = Parse(s, n, text) };
+            parsed.Add(n, p);
+            return p.Cards;
+        }
+
+        static List<Card> Parse(Subject s, Note n, string text)
+        {
+            var list = new List<Card>();
+            var seen = new HashSet<string>();
+            foreach (var raw in text.Replace("\r", "").Split('\n'))
+            {
+                string line = raw.Trim().TrimStart(BulletChars).Trim();
+                if (line.Length == 0) continue;
+                int i = line.IndexOf("::", StringComparison.Ordinal);
+                if (i > 0 && i < line.Length - 2)
                 {
-                    var seen = new HashSet<string>();
-                    foreach (var raw in (n.PlainText ?? "").Replace("\r", "").Split('\n'))
+                    string f = StripCloze(line.Substring(0, i).Trim());
+                    string b = StripCloze(line.Substring(i + 2).Trim());
+                    if (f.Length > 0 && b.Length > 0)
                     {
-                        string line = raw.Trim().TrimStart(BulletChars).Trim();
-                        if (line.Length == 0) continue;
-                        int i = line.IndexOf("::", StringComparison.Ordinal);
-                        if (i > 0 && i < line.Length - 2)
-                        {
-                            string f = StripCloze(line.Substring(0, i).Trim());
-                            string b = StripCloze(line.Substring(i + 2).Trim());
-                            if (f.Length > 0 && b.Length > 0)
-                            {
-                                var c = new Card { Front = f, Back = b, Subject = s, Note = n };
-                                if (seen.Add(c.Key)) list.Add(c);
-                            }
-                            continue;
-                        }
-                        var ms = ClozeRx.Matches(line);
-                        foreach (Match m in ms)
-                        {
-                            // blank out this cloze, reveal the others
-                            string front = line.Substring(0, m.Index) + "_____" + line.Substring(m.Index + m.Length);
-                            front = StripCloze(front);
-                            var c = new Card { Front = front, Back = m.Groups[1].Value.Trim(), Subject = s, Note = n, IsCloze = true };
-                            if (c.Back.Length > 0 && seen.Add(c.Key)) list.Add(c);
-                        }
+                        var c = new Card { Front = f, Back = b, Subject = s, Note = n };
+                        if (seen.Add(c.Key)) list.Add(c);
                     }
+                    continue;
+                }
+                if (line.IndexOf("{{", StringComparison.Ordinal) < 0) continue;
+                foreach (Match m in ClozeRx.Matches(line))
+                {
+                    // blank out this cloze, reveal the others
+                    string front = StripCloze(line.Substring(0, m.Index) + "_____" + line.Substring(m.Index + m.Length));
+                    var c = new Card { Front = front, Back = m.Groups[1].Value.Trim(), Subject = s, Note = n, IsCloze = true };
+                    if (c.Back.Length > 0 && seen.Add(c.Key)) list.Add(c);
                 }
             }
             return list;
         }
 
-        public static string StripCloze(string s) { return ClozeRx.Replace(s, "$1"); }
+        public static string StripCloze(string s) { return s.IndexOf("{{", StringComparison.Ordinal) < 0 ? s : ClozeRx.Replace(s, "$1"); }
 
         public static CardState State(AppData data, Card c, bool create)
         {
@@ -98,7 +123,14 @@ namespace StudyNotes
             return st;
         }
 
-        public static string Today() { return DateTime.Today.ToString("yyyy-MM-dd"); }
+        static DateTime todayDate;
+        static string todayText;
+        public static string Today()
+        {
+            var d = DateTime.Today;
+            if (d != todayDate || todayText == null) { todayText = d.ToString("yyyy-MM-dd"); todayDate = d; }
+            return todayText;
+        }
 
         public static bool IsDue(AppData data, Card c)
         {

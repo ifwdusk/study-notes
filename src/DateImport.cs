@@ -394,7 +394,7 @@ namespace StudyNotes
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string text;
                 try { text = File.ReadAllText(d.FileName); }
-                catch (Exception ex) { MessageBox.Show(this, "The file couldn't be opened.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                catch (Exception ex) { Msg.Show(this, "The file couldn't be opened.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
                 if (text.Contains("BEGIN:VCALENDAR"))
                 {
                     int past;

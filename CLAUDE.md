@@ -12,7 +12,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 ## Build
 - With the .NET SDK: `dotnet build -c Release`, which outputs `bin/Release/net48/StudyNotes.exe`.
 - Without the SDK: `powershell -ExecutionPolicy Bypass -File build.ps1`, which outputs `out/StudyNotes.exe`.
-  It uses Roslyn csc from Visual Studio Build Tools, found through vswhere.
+  It uses Roslyn csc from Visual Studio Build Tools, found through vswhere (not installed on every
+  PC: the owner's main PC has only the SDK). It skips the compile when the exe is up to date; `-Force`.
 - **C# 7.3 only** (net48). Don't use switch expressions, `??=`, target-typed `new()`, records, or
   `using` declarations.
 - The build must have 0 warnings.
@@ -41,6 +42,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Insights.cs | Mastery (card strength), exam readiness, time-of-day stats; used by StatsForm, the Calendar and the status bar |
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
+| Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
 ## Rules that are easy to break
@@ -89,6 +91,22 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   render it off-screen without activation, like scratch `renderstats.ps1` (a subclass with
   ShowWithoutActivation and WS_EX_NOACTIVATE at -5000,-5000, then DrawToBitmap). Add-Type only
   takes a reference path ending in .dll, so copy StudyNotes.exe to a .dll first.
+- **No separate windows** (1.6): open app windows with `form.ShowInApp(this)`, never `ShowDialog`;
+  use `Msg.Show` instead of `MessageBox.Show` (only Program.cs, before the main window exists, keeps
+  MessageBox). OpenFileDialog/SaveFileDialog/ColorDialog stay `ShowDialog`. A Sizable form becomes a
+  page (fills the window above the status bar, Back button, Escape = Back); any fixed border becomes
+  a card. ShowInApp runs its own modal loop; a form's `Close()` is caught (WM_CLOSE hook) and its
+  FormClosing/FormClosed are raised by reflection, so the form is NOT disposed and the caller can
+  still read its fields. While `Pages.Busy`, the covered main controls are hidden and menu commands
+  are ignored (pass `duringPages: true` to `Item` to allow one; the Pomodoro ones are). Closing the
+  app with pages open closes them first (`Pages.DeferClose`). A page's form keeps its own MinimumSize
+  (less caption and borders); below it the page scrolls.
+- **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)
+  snapshots. Off only via `Settings.NoAnimations` (Customize). Windows' "Animation effects" setting is
+  deliberately ignored: it's off on the owner's PC and they asked for animations.
+- Painting code gets fonts from `Theme.PaintFont(size, style)` (cached, never dispose them).
+- `Cards.Extract` reuses each note's parsed cards until its text or subject changes (`Cards.Of`);
+  Card objects are shared between calls, so never modify one.
 - **Settings use DataContract**, which skips field initializers. A new setting must treat
   null, 0 or false as "use the default". Migrations go in `Settings.Fix()`.
 - **Fonts**: use `Theme.UiFont(size)`, never `new Font("Segoe UI", ...)`.
@@ -116,6 +134,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Stable: `powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.3 -NotesFile notes.md`
   - Beta: add `-Beta N`.
   - Optional: `-CommitMessage "..."` (end it with the Co-Authored-By trailer).
+  - It first checks `gh auth status` and that the tag/release don't exist, and builds with
+    `TreatWarningsAsErrors`; a failed build restores Program.cs and README.md.
   - The script sets the version, builds, puts the exe and a zip in `out/release/<tag>/`
     (gitignored), commits, pushes and runs `gh release create` with both files attached.
   - It also rewrites the README's beta link between `<!-- beta -->` and `<!-- /beta -->`: a beta
@@ -126,10 +146,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.5** (tabbed Stats: Mastery heatmap, Time of day, Exam readiness; mistake journal).
-- Latest beta: **v1.5-beta.1**, the same features as 1.5. The README's beta link says "No beta right
-  now" until the next beta.
+- Latest beta: **v1.5-beta.1**, the same features as 1.5.
+- In progress: **1.6** (not published yet): every window opens inside the main window, smooth
+  animations, layout fixes for small windows, speed-ups, and safer build/publish scripts.
 - Program.cs currently says 1.5.0.
-- Next: nothing agreed after 1.5 yet; ask the owner what 1.6 should hold.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
@@ -140,6 +160,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   user moves between PCs; the owner chose this over cloud-folder sync.
 - 1.5 (released): mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
   exam-readiness percent per upcoming test, mistake journal (each wrong answer saved with why).
+- 1.6 (owner's request): no separate windows (pages inside the main window), smooth animations,
+  layouts that flow when resized, and optimise everything including the scripts.
 
 ## Testing safely
 - **Never touch the real `%AppData%\StudyNotes`.** Set `STUDYNOTES_DATA=<temp folder>` before

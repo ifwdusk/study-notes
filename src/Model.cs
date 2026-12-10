@@ -196,6 +196,7 @@ namespace StudyNotes
         [DataMember] public string ToolbarStyle;   // both | icons | text, null = both
         [DataMember] public bool SquareCorners;
         [DataMember] public bool HidePreviews;
+        [DataMember] public bool NoAnimations;     // false = pages and buttons animate
 
         public Settings CloneAppearance()
         {
@@ -208,6 +209,7 @@ namespace StudyNotes
             AccentHex = o.AccentHex; UiFont = o.UiFont; EditorFont = o.EditorFont;
             EditorZoom = o.EditorZoom; ReadingWidth = o.ReadingWidth; Density = o.Density; ToolbarStyle = o.ToolbarStyle;
             SquareCorners = o.SquareCorners; HidePreviews = o.HidePreviews; DarkMode = o.DarkMode;
+            NoAnimations = o.NoAnimations;
         }
 
         public void ResetAppearance()
@@ -361,7 +363,15 @@ namespace StudyNotes
         static string FilePath { get { return Path.Combine(Folder, "data.json"); } }
         static string BackupPath { get { return Path.Combine(Folder, "data.backup.json"); } }
 
-        static DataContractJsonSerializer Ser() { return new DataContractJsonSerializer(typeof(AppData)); }
+        // Building a serializer reflects over every data class, so one is made and reused.
+        static DataContractJsonSerializer serializer;
+        static DataContractJsonSerializer Ser() { return serializer ?? (serializer = new DataContractJsonSerializer(typeof(AppData))); }
+
+        static void Write(AppData data, string path)
+        {
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+                Ser().WriteObject(fs, data);
+        }
 
         public static AppData Load()
         {
@@ -370,7 +380,7 @@ namespace StudyNotes
                 try
                 {
                     if (!File.Exists(p)) continue;
-                    using (var fs = File.OpenRead(p))
+                    using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
                     {
                         var d = (AppData)Ser().ReadObject(fs);
                         if (d != null) { d.Fix(); return d; }
@@ -387,8 +397,7 @@ namespace StudyNotes
         public static void SaveTo(AppData data, string path)
         {
             string tmp = path + ".tmp";
-            using (var fs = File.Create(tmp))
-                Ser().WriteObject(fs, data);
+            Write(data, tmp);
             if (File.Exists(path)) File.Delete(path);
             File.Move(tmp, path);
         }
@@ -411,10 +420,13 @@ namespace StudyNotes
             {
                 Directory.CreateDirectory(Folder);
                 string tmp = FilePath + ".tmp";
-                using (var fs = File.Create(tmp))
-                    Ser().WriteObject(fs, data);
+                Write(data, tmp);
                 if (File.Exists(FilePath))
                 {
+                    // one step: the old data.json becomes the backup and the new file takes its place
+                    try { File.Replace(tmp, FilePath, BackupPath, true); return; }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
                     File.Copy(FilePath, BackupPath, true);
                     File.Delete(FilePath);
                 }

@@ -286,7 +286,7 @@ namespace StudyNotes
             var cards = Cards.Extract(data).Where(c => keys.Contains(c.Key)).ToList();
             if (cards.Count == 0)
             {
-                MessageBox.Show(this, "Those cards aren't in your notes any more, so there's nothing to practise.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Msg.Show(this, "Those cards aren't in your notes any more, so there's nothing to practise.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             Close();

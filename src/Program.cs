@@ -7,10 +7,10 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Study Notes")]
 [assembly: AssemblyProduct("Study Notes")]
 [assembly: AssemblyDescription("Note taking and study app")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 // The version people see. A beta looks like "1.2.0-beta.1" and then only updates to newer betas.
-[assembly: AssemblyInformationalVersion("1.5.0")]
+[assembly: AssemblyInformationalVersion("1.6.0-beta.1")]
 
 namespace StudyNotes
 {
@@ -42,11 +42,15 @@ namespace StudyNotes
                 Application.SetCompatibleTextRenderingDefault(false);
                 Theme.InstallCueFilter();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-                Application.ThreadException += (s, e) =>
-                    MessageBox.Show("Something went wrong:\n\n" + e.Exception.Message + "\n\nYour notes are saved automatically, so you can keep going.",
-                        "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Application.ThreadException += (s, e) => Report(e.Exception);
                 Application.Run(new MainForm());
             }
+        }
+
+        public static void Report(Exception ex)
+        {
+            MessageBox.Show("Something went wrong:\n\n" + ex.Message + "\n\nYour notes are saved automatically, so you can keep going.",
+                "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 }

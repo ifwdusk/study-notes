@@ -13,7 +13,8 @@ Without the .NET SDK (uses the C# compiler from Visual Studio Build Tools):
 
     powershell -ExecutionPolicy Bypass -File build.ps1
 
-The .exe ends up in out/StudyNotes.exe.
+The .exe ends up in out/StudyNotes.exe. It skips the compile when the .exe is newer than
+every source file; add `-Force` to rebuild anyway.
 
 ## Updates
 On startup the app checks the latest GitHub release of this repo. If its tag
@@ -33,9 +34,23 @@ creates the GitHub release with the .exe and a .zip attached:
     powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -NotesFile notes.md          # stable
     powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -Beta 2 -NotesFile notes.md  # beta
 
+Before changing anything it checks that gh is signed in and that the tag and release don't
+exist yet. The build treats warnings as errors; if it fails, the version change is undone.
+
 ## Appearance
 Notes are always saved in one fixed format (light colours, Segoe UI) and only
 translated to the current theme and font on screen, so changing the look never changes a note.
+
+## Pages instead of windows
+Every window of the app opens inside the main window. Call `form.ShowInApp(owner)` instead of
+`ShowDialog`, and `Msg.Show(...)` instead of `MessageBox.Show` (src/Pages.cs). A sizable form
+becomes a page above the status bar with a Back button (Escape also goes back); a fixed-size
+form becomes a card over a dimmed picture of the app. Both are modal and return a
+DialogResult. Windows' own file and colour pickers still use `ShowDialog`.
+
+Opening and closing animate on a layered window laid over the app, using snapshots taken with
+PrintWindow, so the real controls never repaint mid-animation. Customize > "Smooth animations"
+turns this off.
 
 ## Code layout
 - src/Program.cs: startup, single-instance check, version number
@@ -51,6 +66,7 @@ translated to the current theme and font on screen, so changing the look never c
 - src/DateImport.cs: finding exam and homework dates in a syllabus or .ics file
 - src/Import.cs: pictures, imports (Quizlet, Anki, .docx) and text recognition
 - src/Dialogs.cs: small dialogs
+- src/Pages.cs: shows windows as pages and cards inside the main window, the transitions, and Msg
 - src/Theme.cs: themes, colours, fonts, icons and the rounded/flat drawing
 - src/Appearance.cs: the Customize appearance window
 - src/PdfExport.cs: PDF export

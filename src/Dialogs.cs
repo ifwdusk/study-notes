@@ -62,7 +62,7 @@ namespace StudyNotes
         public static string Ask(IWin32Window owner, string title, string label, string initial = "")
         {
             using (var d = new InputDialog(title, label, initial))
-                return d.ShowDialog(owner) == DialogResult.OK && d.Value.Length > 0 ? d.Value : null;
+                return d.ShowInApp(owner) == DialogResult.OK && d.Value.Length > 0 ? d.Value : null;
         }
     }
 

@@ -28,6 +28,7 @@ function Get-Label([string]$tag) {
 
 if (-not $Version -or -not $NotesFile) { throw 'Usage: publish.ps1 -Version 1.2 [-Beta 1] -NotesFile notes.md' }
 if (-not (Test-Path $NotesFile)) { throw "Notes file not found: $NotesFile" }
+if ($Version -notmatch '^\d+(\.\d+){1,3}$') { throw "Version must look like 1.6 or 1.6.1, not: $Version" }
 $parts = @($Version.Split('.'))
 while ($parts.Count -lt 4) { $parts += '0' }
 $full = $parts -join '.'
@@ -35,6 +36,18 @@ $three = ($parts[0..2]) -join '.'
 $tag = if ($Beta -gt 0) { "v$Version-beta.$Beta" } else { "v$Version" }
 $label = Get-Label $tag
 $info = if ($Beta -gt 0) { "$three-beta.$Beta" } else { $three }
+
+# 0. checks first, so nothing is changed when the release can't go out
+# (PowerShell 5.1 turns a native command's error output into a terminating error under 'Stop')
+$ErrorActionPreference = 'Continue'
+gh auth status 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'gh is not signed in. Run: gh auth login' }
+git rev-parse -q --verify "refs/tags/$tag" | Out-Null
+if ($LASTEXITCODE -eq 0) { throw "Tag $tag already exists" }
+gh release view $tag 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { throw "A GitHub release $tag already exists" }
+$global:LASTEXITCODE = 0
+$ErrorActionPreference = 'Stop'
 
 # 1. version number
 $prog = Join-Path $PSScriptRoot 'src/Program.cs'
@@ -63,9 +76,12 @@ if ($readme -match $betaPattern) {
     }
 }
 
-# 2. build
-dotnet build -c Release
-if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+# 2. build (warnings count as errors: a release must build with none)
+dotnet build -c Release -p:TreatWarningsAsErrors=true
+if ($LASTEXITCODE -ne 0) {
+    git checkout -- src/Program.cs README.md
+    throw 'Build failed; the version change was undone'
+}
 
 # 3. release files (out/ is gitignored)
 $dir = "out/release/$tag"
@@ -77,7 +93,10 @@ $baseName = if ($Beta -gt 0) { "StudyNotes-$Version-BETA-$Beta" } else { 'StudyN
 $exePath = "$dir/$baseName.exe"
 $zipPath = if ($Beta -gt 0) { "$dir/$baseName.zip" } else { "$dir/StudyNotes-$Version.zip" }
 Copy-Item 'bin/Release/net48/StudyNotes.exe' $exePath
-Compress-Archive -Path $exePath -DestinationPath $zipPath
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::Open((Join-Path $PSScriptRoot $zipPath), 'Create')
+try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot $exePath), "$baseName.exe", 'Optimal') | Out-Null }
+finally { $zip.Dispose() }
 
 # 4. commit, push, release
 if (-not $CommitMessage) { $CommitMessage = "Study Notes $label" }

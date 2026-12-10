@@ -99,8 +99,12 @@ namespace StudyNotes
 
         static Theme() { RebuildFonts(); }
 
+        /// The settings last loaded, for options read outside the theme (animations).
+        public static Settings Settings;
+
         public static void Load(Settings s)
         {
+            Settings = s;
             P = FindPalette(s.ThemeName) ?? Palettes[0];
             Color? custom = ParseHex(s.AccentHex);
             accent = Readable(custom ?? P.Accent, P.Surface, 3.0);
@@ -312,6 +316,24 @@ namespace StudyNotes
         }
 
         public static Font UiFont(float size, FontStyle style = FontStyle.Regular) { return SafeFont(UiFamily, size, style); }
+
+        static readonly Dictionary<int, Font> paintFonts = new Dictionary<int, Font>();
+        static string paintFamily;
+
+        /// A shared interface font for painting code, made once per size and style. Don't dispose it.
+        public static Font PaintFont(float size, FontStyle style = FontStyle.Regular)
+        {
+            if (paintFamily != UiFamily)
+            {
+                foreach (var old in paintFonts.Values) old.Dispose();
+                paintFonts.Clear();
+                paintFamily = UiFamily;
+            }
+            int k = (int)Math.Round(size * 100) << 4 | (int)style;
+            Font f;
+            if (!paintFonts.TryGetValue(k, out f)) paintFonts[k] = f = UiFont(size, style);
+            return f;
+        }
 
         static void RebuildFonts()
         {
@@ -644,13 +666,56 @@ namespace StudyNotes
             {
                 b.Paint += PaintButton;
                 EventHandler inv = (s, e) => b.Invalidate();
-                b.MouseEnter += inv; b.MouseLeave += inv; b.EnabledChanged += inv; b.GotFocus += inv;
+                EventHandler fade = (s, e) => StartFade(b);
+                b.MouseEnter += fade; b.MouseLeave += fade; b.EnabledChanged += inv; b.GotFocus += inv;
                 b.MouseDown += (s, e) => b.Invalidate();
                 b.MouseUp += (s, e) => b.Invalidate();
                 b.LostFocus += (s, e) => b.Invalidate();
-                b.Disposed += (s, e) => hookedButtons.Remove(b);
+                b.Disposed += (s, e) => { hookedButtons.Remove(b); hoverAmount.Remove(b); };
             }
             b.Invalidate();
+        }
+
+        // Hover colours fade in and out instead of switching at once.
+        static readonly Dictionary<Button, float> hoverAmount = new Dictionary<Button, float>();
+        static readonly System.Windows.Forms.Timer fadeTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        static int fadeTick;
+        const float FadeMs = 120f;
+
+        static bool IsHover(Button b)
+        {
+            return b.Enabled && b.Visible && b.IsHandleCreated && b.ClientRectangle.Contains(b.PointToClient(Cursor.Position));
+        }
+
+        static void StartFade(Button b)
+        {
+            if (!Motion.On) { hoverAmount.Remove(b); b.Invalidate(); return; }
+            if (!hoverAmount.ContainsKey(b)) hoverAmount[b] = IsHover(b) ? 0f : 1f;
+            if (!fadeTimer.Enabled)
+            {
+                if (fadeTick == 0) fadeTimer.Tick += (s, e) => FadeStep();
+                fadeTick = Environment.TickCount;
+                fadeTimer.Start();
+            }
+        }
+
+        static void FadeStep()
+        {
+            int now = Environment.TickCount;
+            float step = Math.Max(1, now - fadeTick) / FadeMs;
+            fadeTick = now;
+            List<Button> done = null;
+            foreach (var b in new List<Button>(hoverAmount.Keys))
+            {
+                if (b.IsDisposed) { (done = done ?? new List<Button>()).Add(b); continue; }
+                float target = IsHover(b) ? 1f : 0f, v = hoverAmount[b];
+                v = v < target ? Math.Min(target, v + step) : Math.Max(target, v - step);
+                hoverAmount[b] = v;
+                b.Invalidate();
+                if (v == target) (done = done ?? new List<Button>()).Add(b);
+            }
+            if (done != null) foreach (var b in done) hoverAmount.Remove(b);
+            if (hoverAmount.Count == 0) fadeTimer.Stop();
         }
 
         static void PaintButton(object sender, PaintEventArgs e)
@@ -664,8 +729,14 @@ namespace StudyNotes
             bool flat = b.FlatAppearance.BorderSize == 0;
             bool accentBtn = b.Tag as string == "accent";
             Color fill = flat ? bg : b.BackColor;
+            float amount;
+            if (!hoverAmount.TryGetValue(b, out amount)) amount = hover ? 1f : 0f;
             if (down) fill = Blend(TextOn(fill) == Color.White ? Color.White : Color.Black, fill, 0.16);
-            else if (hover) fill = accentBtn ? Blend(TextOn(fill) == Color.White ? Color.White : Color.Black, fill, 0.10) : HoverOn(fill);
+            else if (amount > 0)
+            {
+                Color h = accentBtn ? Blend(TextOn(fill) == Color.White ? Color.White : Color.Black, fill, 0.10) : HoverOn(fill);
+                fill = Blend(h, fill, amount);
+            }
             if (!b.Enabled) fill = Blend(fill, bg, 0.5);
 
             float s = Scale(b);
@@ -882,6 +953,7 @@ namespace StudyNotes
             try
             {
                 if (Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+                if (!f.TopLevel) return;   // shown as a page inside the main window
                 if (!f.IsHandleCreated) { f.HandleCreated += (s, e) => StyleWindow(f); return; }
                 int v = Dark ? 1 : 0;
                 if (DwmSetWindowAttribute(f.Handle, 20, ref v, 4) != 0)
@@ -897,7 +969,7 @@ namespace StudyNotes
 
         static readonly HashSet<Control> scrollHooked = new HashSet<Control>();
 
-        static void ThemeScrollbars(Control c)
+        public static void ThemeScrollbars(Control c)
         {
             try
             {

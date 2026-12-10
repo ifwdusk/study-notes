@@ -136,7 +136,7 @@ namespace StudyNotes
                     string msg = resp != null && resp.StatusCode == HttpStatusCode.NotFound
                         ? "No releases have been published yet."
                         : "Couldn't check for updates:\n\n" + ex.Message;
-                    MessageBox.Show(host.Owner, msg, "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    Msg.Show(host.Owner, msg, "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return;
             }
@@ -148,14 +148,14 @@ namespace StudyNotes
             if (!newer)
             {
                 if (!quiet)
-                    MessageBox.Show(host.Owner, "You have the latest " + (beta ? "beta" : "version") + " (" + VersionText(CurrentVersion) + ").",
+                    Msg.Show(host.Owner, "You have the latest " + (beta ? "beta" : "version") + " (" + VersionText(CurrentVersion) + ").",
                         "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             if (quiet && host.SkippedVersion == rel.TagName) return;
 
             DialogResult choice;
-            using (var d = new WhatsNewDialog(rel)) choice = d.ShowDialog(host.Owner);
+            using (var d = new WhatsNewDialog(rel)) choice = d.ShowInApp(host.Owner);
 
             if (choice == DialogResult.Ignore) { host.SkippedVersion = rel.TagName; return; }
             if (choice != DialogResult.Yes) return;
@@ -168,7 +168,7 @@ namespace StudyNotes
             string file;
             using (var dl = new DownloadDialog(rel.ExeAsset))
             {
-                if (dl.ShowDialog(host.Owner) != DialogResult.OK) return;
+                if (dl.ShowInApp(host.Owner) != DialogResult.OK) return;
                 file = dl.FilePath;
             }
             Install(host, file, rel);
@@ -194,7 +194,7 @@ namespace StudyNotes
             catch (Exception ex)
             {
                 if (renamed) { try { if (File.Exists(cur)) File.Delete(cur); File.Move(old, cur); } catch { } }
-                var r = MessageBox.Show(host.Owner,
+                var r = Msg.Show(host.Owner,
                     "The update was downloaded, but it couldn't be installed automatically:\n\n" + ex.Message +
                     "\n\nShow the downloaded file so you can replace Study Notes yourself?",
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
@@ -204,12 +204,12 @@ namespace StudyNotes
             }
             try { File.Delete(newFile); } catch { }
 
-            MessageBox.Show(host.Owner, "Study Notes " + VersionText(rel.Version) + " is installed. The app will now restart.",
+            Msg.Show(host.Owner, "Study Notes " + VersionText(rel.Version) + " is installed. The app will now restart.",
                 "Update", MessageBoxButtons.OK, MessageBoxIcon.Information);
             try { Process.Start(cur, "--after-update"); }
             catch (Exception ex)
             {
-                MessageBox.Show(host.Owner, "Please start Study Notes again yourself.\n\n" + ex.Message, "Update");
+                Msg.Show(host.Owner, "Please start Study Notes again yourself.\n\n" + ex.Message, "Update");
             }
             host.Owner.Close(); // saves notes as usual
         }
@@ -402,7 +402,7 @@ namespace StudyNotes
 
         void Fail(string msg)
         {
-            MessageBox.Show(this, "The update couldn't be downloaded:\n\n" + msg, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Msg.Show(this, "The update couldn't be downloaded:\n\n" + msg, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             DialogResult = DialogResult.Abort;
         }
     }

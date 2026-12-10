@@ -146,7 +146,7 @@ namespace StudyNotes
             Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(940, 720);
-            MinimumSize = new Size(700, 560);
+            MinimumSize = new Size(700, 520);
             ShowInTaskbar = false;
 
             all = Cards.Extract(d);
@@ -313,9 +313,9 @@ namespace StudyNotes
             var vals = days.Select(dd => { var l = data.Day(dd); return l == null ? 0 : l.FocusMinutes; }).ToList();
             int max = Math.Max(30, vals.Max());
             max = (int)(Math.Ceiling(max / 30.0) * 30);
+            var small = Theme.PaintFont(8.5f);
             using (var grid = new Pen(Theme.Border))
             using (var sub = new SolidBrush(Theme.SubText))
-            using (var small = Theme.UiFont(8.5f))
             {
                 for (int k = 0; k <= 3; k++)
                 {
@@ -486,8 +486,8 @@ namespace StudyNotes
             int max = Math.Max(30, hours.Minutes.Max());
             max = (int)(Math.Ceiling(max / 30.0) * 30);
             float slot = w / 24f;
+            var small = Theme.PaintFont(8.5f);
             using (var grid = new Pen(Theme.Border))
-            using (var small = Theme.UiFont(8.5f))
             {
                 for (int q = 0; q <= 4; q++)
                 {

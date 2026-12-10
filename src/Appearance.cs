@@ -19,7 +19,7 @@ namespace StudyNotes
         readonly FlowLayoutPanel accentRow;
         readonly ComboBox uiFontBox, editorFontBox;
         readonly Segmented sizeSeg, widthSeg, densitySeg, toolbarSeg;
-        readonly CheckBox roundBox, previewBox;
+        readonly CheckBox roundBox, previewBox, animBox;
         readonly Swatch autoAccent, customAccent;
         readonly List<Swatch> accentSwatches = new List<Swatch>();
         readonly ToolTip tips = new ToolTip();
@@ -126,6 +126,8 @@ namespace StudyNotes
             previewBox = new CheckBox { Text = "Show a preview line under each note in the list", AutoSize = true };
             Row(layout, "", roundBox);
             Row(layout, "", previewBox);
+            animBox = new CheckBox { Text = "Smooth animations when pages and windows open", AutoSize = true };
+            Row(layout, "", animBox);
             stack.Controls.Add(layout);
 
             // Buttons
@@ -155,6 +157,7 @@ namespace StudyNotes
             toolbarSeg.Changed += (o, e) => { s.ToolbarStyle = Toolbars[toolbarSeg.SelectedIndex]; Changed(); };
             roundBox.CheckedChanged += (o, e) => { if (building) return; s.SquareCorners = !roundBox.Checked; Changed(); };
             previewBox.CheckedChanged += (o, e) => { if (building) return; s.HidePreviews = !previewBox.Checked; Changed(); };
+            animBox.CheckedChanged += (o, e) => { if (building) return; s.NoAnimations = !animBox.Checked; Changed(); };
 
             FormClosed += (o, e) =>
             {
@@ -244,6 +247,7 @@ namespace StudyNotes
             toolbarSeg.SelectedIndex = Math.Max(0, Array.IndexOf(Toolbars, s.ToolbarStyle ?? "both"));
             roundBox.Checked = !s.SquareCorners;
             previewBox.Checked = !s.HidePreviews;
+            animBox.Checked = !s.NoAnimations;
             building = false;
         }
 
@@ -365,8 +369,7 @@ namespace StudyNotes
                 using (var b = new SolidBrush(p.Chrome)) g.FillRectangle(b, outer.X, outer.Bottom - lab, outer.Width, lab);
                 g.ResetClip();
             }
-            using (var f = Theme.UiFont(9f, selected ? FontStyle.Bold : FontStyle.Regular))
-                TextRenderer.DrawText(g, Palette.Name, f, Rectangle.Round(new RectangleF(outer.X + 8 * sc, outer.Bottom - lab, outer.Width - 16 * sc, lab)), p.Text, p.Chrome,
+            TextRenderer.DrawText(g, Palette.Name, Theme.PaintFont(9f, selected ? FontStyle.Bold : FontStyle.Regular), Rectangle.Round(new RectangleF(outer.X + 8 * sc, outer.Bottom - lab, outer.Width - 16 * sc, lab)), p.Text, p.Chrome,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -444,11 +447,9 @@ namespace StudyNotes
                 if (Theme.Contrast(Color, bg) < 1.3) using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, path);
             }
             if (Sample != null)
-                using (var f = Theme.UiFont(8f))
-                    TextRenderer.DrawText(g, Sample, f, Rectangle.Round(r), Theme.Text, Color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Sample, Theme.PaintFont(8f), Rectangle.Round(r), Theme.Text, Color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (Auto)
-                using (var f = Theme.UiFont(8f, FontStyle.Bold))
-                    TextRenderer.DrawText(g, "A", f, Rectangle.Round(r), Theme.TextOn(Color), Color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, "A", Theme.PaintFont(8f, FontStyle.Bold), Rectangle.Round(r), Theme.TextOn(Color), Color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             bool cue = Focused && Theme.KeyboardCues;
             if (selected || hover || cue)
             {
@@ -467,12 +468,46 @@ namespace StudyNotes
     {
         readonly string[] options;
         int selected, hover = -1;
+        float pos;                  // where the highlight is drawn, in segments; slides towards selected
+        Timer slide;
+        int slideTick;
         public event EventHandler Changed;
 
         public int SelectedIndex
         {
             get { return selected; }
-            set { selected = Math.Max(0, Math.Min(options.Length - 1, value)); Invalidate(); }
+            set { selected = Math.Max(0, Math.Min(options.Length - 1, value)); pos = selected; Invalidate(); }
+        }
+
+        void SlideTo()
+        {
+            if (!Motion.On || !IsHandleCreated) { pos = selected; return; }
+            if (slide == null)
+            {
+                slide = new Timer { Interval = 15 };
+                slide.Tick += (s, e) =>
+                {
+                    int now = Environment.TickCount;
+                    float step = Math.Max(1, now - slideTick) / 160f * Math.Max(1f, Math.Abs(selected - pos));
+                    slideTick = now;
+                    float d = selected - pos;
+                    // eases out: quick at first, slowing as it arrives
+                    pos += Math.Abs(d) <= 0.01f ? d : Math.Sign(d) * Math.Min(Math.Abs(d), Math.Max(0.02f, step * Math.Min(1f, Math.Abs(d) * 1.6f)));
+                    if (Math.Abs(selected - pos) < 0.001f) { pos = selected; slide.Stop(); }
+                    Invalidate();
+                };
+            }
+            slideTick = Environment.TickCount;
+            slide.Start();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (slide != null) slide.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         public Segmented(string[] opts)
@@ -490,6 +525,7 @@ namespace StudyNotes
         {
             if (i < 0 || i >= options.Length || i == selected) return;
             selected = i;
+            SlideTo();
             Invalidate();
             var h = Changed; if (h != null) h(this, EventArgs.Empty);
         }
@@ -525,14 +561,18 @@ namespace StudyNotes
                 using (var pen = new Pen(Theme.Border)) g.DrawPath(pen, path);
             }
             float w = (float)Width / options.Length;
+            float segRad = Math.Max(0, rad - 2 * sc);
+            if (hover >= 0 && hover != selected)
+                Theme.FillRound(g, new RectangleF(hover * w + 3 * sc, 3 * sc, w - 6 * sc, Height - 6 * sc - 1), segRad, Theme.HoverOn(track));
+            var pill = new RectangleF(pos * w + 3 * sc, 3 * sc, w - 6 * sc, Height - 6 * sc - 1);
+            Theme.FillRound(g, pill, segRad, Theme.Accent);
             for (int i = 0; i < options.Length; i++)
             {
                 var seg = new RectangleF(i * w + 3 * sc, 3 * sc, w - 6 * sc, Height - 6 * sc - 1);
-                Color fill = track, fore = Theme.Text;
-                if (i == selected) { fill = Theme.Accent; fore = Theme.AccentText; Theme.FillRound(g, seg, Math.Max(0, rad - 2 * sc), fill); }
-                else if (i == hover) { fill = Theme.HoverOn(track); Theme.FillRound(g, seg, Math.Max(0, rad - 2 * sc), fill); }
-                using (var f = Theme.UiFont(9.5f, i == selected ? FontStyle.Bold : FontStyle.Regular))
-                    TextRenderer.DrawText(g, options[i], f, Rectangle.Round(seg), fore, fill, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                bool on = Math.Abs(i - pos) < 0.5f;
+                Color fore = on ? Theme.AccentText : Theme.Text;
+                Color fill = on ? Theme.Accent : i == hover ? Theme.HoverOn(track) : track;
+                TextRenderer.DrawText(g, options[i], Theme.PaintFont(9.5f, i == selected ? FontStyle.Bold : FontStyle.Regular), Rectangle.Round(seg), fore, fill, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (i == selected && Focused && Theme.KeyboardCues)
                     using (var path = Theme.Round(RectangleF.Inflate(seg, -2 * sc, -2 * sc), Math.Max(0, rad - 4 * sc)))
                     using (var pen = new Pen(Theme.AccentText, 1f) { DashStyle = DashStyle.Dot }) g.DrawPath(pen, path);

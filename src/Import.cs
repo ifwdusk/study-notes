@@ -529,7 +529,7 @@ namespace StudyNotes
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try { textBox.Text = File.ReadAllText(d.FileName); }
-                catch (Exception ex) { MessageBox.Show(this, "That file couldn't be opened.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                catch (Exception ex) { Msg.Show(this, "That file couldn't be opened.\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             }
         }
 

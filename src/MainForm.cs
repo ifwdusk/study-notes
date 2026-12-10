@@ -94,17 +94,23 @@ namespace StudyNotes
 
             Load += (s, e) => OnFirstLoad();
             Shown += (s, e) => CheckForUpdates(true);
-            FormClosing += (s, e) => OnClosingApp();
+            FormClosing += (s, e) =>
+            {
+                if (Pages.DeferClose(this, e.CloseReason)) { e.Cancel = true; return; }
+                OnClosingApp();
+            };
         }
 
         // ───────────────────────── building the UI ─────────────────────────
 
-        ToolStripMenuItem Item(string text, Keys keys, Action act, string keyText = null)
+        // Menu commands are ignored while a page is open (the menu is hidden then, but its
+        // shortcuts still arrive), except the Pomodoro ones, since the timer stays in view.
+        ToolStripMenuItem Item(string text, Keys keys, Action act, string keyText = null, bool duringPages = false)
         {
             var mi = new ToolStripMenuItem(text);
             if (keys != Keys.None) { try { mi.ShortcutKeys = keys; } catch { } }
             if (keyText != null) mi.ShortcutKeyDisplayString = keyText;
-            mi.Click += (s, e) => act();
+            mi.Click += (s, e) => { if (duringPages || !Pages.Busy) act(); };
             return mi;
         }
 
@@ -153,8 +159,8 @@ namespace StudyNotes
                 Item("Quiz", Keys.Control | Keys.Q, () => OpenQuiz(null)),
                 Item("Self-test this note", Keys.Control | Keys.T, OpenSelfTest),
                 new ToolStripSeparator(),
-                Item("Start / pause Pomodoro", Keys.F5, ToggleTimer),
-                Item("Reset Pomodoro", Keys.Shift | Keys.F5, ResetTimer),
+                Item("Start / pause Pomodoro", Keys.F5, ToggleTimer, null, true),
+                Item("Reset Pomodoro", Keys.Shift | Keys.F5, ResetTimer, null, true),
                 Item("Pomodoro settings...", Keys.None, PomodoroSettings),
                 new ToolStripSeparator(),
                 Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats),
@@ -487,19 +493,23 @@ namespace StudyNotes
             subjectMenu.Opening += (s, e) => { if (curSubject == null) e.Cancel = true; };
         }
 
+        Panel statusBar;
+        /// The status bar stays visible under pages.
+        public Control StatusBarControl { get { return statusBar; } }
+
         void BuildStatusBar()
         {
-            var bar = new Panel { Dock = DockStyle.Bottom, Height = 42, Tag = "panel", Padding = new Padding(10, 3, 8, 3) };
+            var bar = statusBar = new Panel { Dock = DockStyle.Bottom, Height = 42, Tag = "panel", Padding = new Padding(10, 3, 8, 3) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Tag = "panel", Margin = new Padding(0) };
             Func<Label> mk = () => new Label { AutoSize = true, Margin = new Padding(0, 9, 22, 0) };
             streakLabel = mk(); todayLabel = mk(); dueLabel = mk(); examLabel = mk();
-            dueLabel.Cursor = Cursors.Hand; dueLabel.Click += (s, e) => OpenReview(null);
-            streakLabel.Cursor = Cursors.Hand; streakLabel.Click += (s, e) => OpenStats();
+            dueLabel.Cursor = Cursors.Hand; dueLabel.Click += (s, e) => { if (!Pages.Busy) OpenReview(null); };
+            streakLabel.Cursor = Cursors.Hand; streakLabel.Click += (s, e) => { if (!Pages.Busy) OpenStats(); };
             // the calendar is an icon at the far left; the streak opens the stats
             var calendar = Theme.HasIcons
                 ? new Label { Text = "\uE787", Font = new Font(Theme.IconFamily, 13f), AutoSize = true, Margin = new Padding(0, 7, 16, 0), Cursor = Cursors.Hand }
                 : new Label { Text = "Calendar", AutoSize = true, Margin = new Padding(0, 9, 22, 0), Cursor = Cursors.Hand };
-            calendar.Click += (s, e) => OpenCalendar();
+            calendar.Click += (s, e) => { if (!Pages.Busy) OpenCalendar(); };
             calendar.MouseEnter += (s, e) => calendar.ForeColor = Theme.Accent;
             calendar.MouseLeave += (s, e) => calendar.ForeColor = Theme.Text;
             left.Controls.AddRange(new Control[] { calendar, streakLabel, todayLabel, dueLabel, examLabel });
@@ -525,6 +535,26 @@ namespace StudyNotes
             bar.Controls.Add(left);
             bar.Controls.Add(right);
             Controls.Add(bar);
+            statusLeft = left;
+            left.Resize += (s, e) => FitStatus();
+        }
+
+        FlowLayoutPanel statusLeft;
+
+        // On a narrow window, status items that don't fit are hidden whole instead of cut off mid-word.
+        void FitStatus()
+        {
+            if (statusLeft == null) return;
+            int x = statusLeft.Padding.Left, room = statusLeft.ClientSize.Width;
+            bool full = false;
+            foreach (Control c in statusLeft.Controls)
+            {
+                int w = c.Margin.Horizontal + (c.Text.Length == 0 ? 0 : c.PreferredSize.Width);
+                bool fits = !full && x + w - c.Margin.Right <= room;
+                if (!fits) full = true;
+                if (c.Visible != fits) c.Visible = fits;
+                if (fits) x += w;
+            }
         }
 
         // ───────────────────────── startup / shutdown ─────────────────────────
@@ -883,7 +913,7 @@ namespace StudyNotes
             DateTime m;
             string when = DateTime.TryParse(curNote.Modified, out m) ? m.ToString("ddd d MMM yyyy, h:mm tt") : "";
             var s = data.SubjectOf(curNote);
-            int cards = s == null ? 0 : Cards.Extract(data, s).Count(c => c.Note == curNote);
+            int cards = s == null ? 0 : Cards.Of(s, curNote).Count;
             var tags = curNote.Tags().Distinct().Select(t => "#" + t).ToList();
             var parts = new List<string>();
             if (s != null) parts.Add(s.Name);
@@ -942,7 +972,7 @@ namespace StudyNotes
             if (curSubject == null) return;
             using (var d = new ExamDialog("Add exam", data.Subjects, curSubject, "Exam", DateTime.Today.AddDays(14)))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 d.Subject.Exams.Add(new Exam { Name = d.ExamName, Date = d.Date.ToString("yyyy-MM-dd") });
                 d.Subject.SyncExamDate();
             }
@@ -956,7 +986,7 @@ namespace StudyNotes
             if (curSubject == null) return;
             using (var d = new ExamDialog("Add homework", data.Subjects, curSubject, "Homework", DateTime.Today.AddDays(7), true))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null) return;
                 d.Subject.Homework.Add(new HomeworkItem { Name = d.ExamName, Due = d.Date.ToString("yyyy-MM-dd") });
             }
             SaveAll();
@@ -969,12 +999,12 @@ namespace StudyNotes
             RefreshSubjects();
             using (var d = new DateImportDialog(data))
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowInApp(this) != DialogResult.OK) return;
                 int n = d.AddChosen();
                 if (n == 0) return;
                 SaveAll();
                 subjectList.Invalidate();
-                if (MessageBox.Show(this, "Added " + n + (n == 1 ? " date" : " dates") + ". Open the calendar to see them?", "Import dates", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                if (Msg.Show(this, "Added " + n + (n == 1 ? " date" : " dates") + ". Open the calendar to see them?", "Import dates", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenCalendar();
             }
         }
@@ -1005,13 +1035,13 @@ namespace StudyNotes
                 try
                 {
                     Storage.SaveTo(data, d.FileName);
-                    MessageBox.Show(this, "Saved " + Summary(data) + ".\n\n" +
+                    Msg.Show(this, "Saved " + Summary(data) + ".\n\n" +
                         "To use your notes on another PC, copy this file there (on a USB stick, by email or in a cloud folder), " +
                         "then use File > Restore from a backup.", "Backed up", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "The backup couldn't be saved.\n\n" + ex.Message, "Back up", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Msg.Show(this, "The backup couldn't be saved.\n\n" + ex.Message, "Back up", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
         }
@@ -1029,11 +1059,11 @@ namespace StudyNotes
             try { b = Storage.LoadFrom(path); }
             catch (Exception)
             {
-                MessageBox.Show(this, "That file isn't a Study Notes backup, or it's damaged.", "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Msg.Show(this, "That file isn't a Study Notes backup, or it's damaged.", "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             string safety = Path.Combine(Storage.Folder, "before-restore-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json");
-            var answer = MessageBox.Show(this,
+            var answer = Msg.Show(this,
                 "Replace the notes on this PC with the backup?\n\n" +
                 "Backup: " + Summary(b) + "\n" +
                 "This PC: " + Summary(data) + "\n\n" +
@@ -1049,7 +1079,7 @@ namespace StudyNotes
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Your current notes couldn't be saved first, so nothing was changed.\n\n" + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Msg.Show(this, "Your current notes couldn't be saved first, so nothing was changed.\n\n" + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             dirty = false;
@@ -1067,13 +1097,13 @@ namespace StudyNotes
             SubjectSelected(null, EventArgs.Empty);
             RefreshTags();
             UpdateStatus();
-            MessageBox.Show(this, "Restored " + Summary(data) + ".", "Restored", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Msg.Show(this, "Restored " + Summary(data) + ".", "Restored", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         void OpenCalendar()
         {
             SaveCurrent();
-            using (var f = new CalendarForm(data, SaveAll, s => OpenReview(s))) f.ShowDialog(this);
+            using (var f = new CalendarForm(data, SaveAll, s => OpenReview(s))) f.ShowInApp(this);
             subjectList.Invalidate();
             UpdateStatus();
         }
@@ -1082,7 +1112,7 @@ namespace StudyNotes
         {
             if (curSubject == null) return;
             int count = curSubject.Notes.Count;
-            var r = MessageBox.Show(this, "Delete the subject \"" + curSubject.Name + "\"" + (count > 0 ? " and its " + count + " note" + (count == 1 ? "" : "s") : "") + "?\n\nThis can't be undone.",
+            var r = Msg.Show(this, "Delete the subject \"" + curSubject.Name + "\"" + (count > 0 ? " and its " + count + " note" + (count == 1 ? "" : "s") : "") + "?\n\nThis can't be undone.",
                 "Delete subject", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (r != DialogResult.Yes) return;
             if (curNote != null && curSubject.Notes.Contains(curNote)) { dirty = false; LoadNote(null); }
@@ -1099,7 +1129,7 @@ namespace StudyNotes
         void DeleteNote()
         {
             if (curNote == null) return;
-            var r = MessageBox.Show(this, "Delete the note \"" + curNote.Title + "\"?\n\nThis can't be undone.", "Delete note",
+            var r = Msg.Show(this, "Delete the note \"" + curNote.Title + "\"?\n\nThis can't be undone.", "Delete note",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (r != DialogResult.Yes) return;
             var s = data.SubjectOf(curNote);
@@ -1349,7 +1379,7 @@ namespace StudyNotes
             ImportSubject();
             using (var d = new ImportCardsDialog(data.Subjects, curSubject ?? data.Subjects[0]))
             {
-                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null || d.Lines.Count == 0) return;
+                if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null || d.Lines.Count == 0) return;
                 using (var nb = new NoteBuilder())
                 {
                     foreach (var line in d.Lines) nb.Paragraph(line);
@@ -1383,7 +1413,7 @@ namespace StudyNotes
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "That document couldn't be imported.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Msg.Show(this, "That document couldn't be imported.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 finally { UseWaitCursor = false; }
             }
@@ -1392,7 +1422,7 @@ namespace StudyNotes
         async void ImportPhotos()
         {
             string why = Ocr.Unavailable();
-            if (why != null) { MessageBox.Show(this, why, AppName, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (why != null) { Msg.Show(this, why, AppName, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             string[] files;
             using (var d = new OpenFileDialog { Title = "Choose photos of your notes", Filter = Pictures.FileFilter, Multiselect = true })
             {
@@ -1417,19 +1447,19 @@ namespace StudyNotes
             catch (Exception ex)
             {
                 foreach (var img in images) img.Dispose();
-                MessageBox.Show(this, "The text couldn't be read.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Msg.Show(this, "The text couldn't be read.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             finally { Enabled = true; UseWaitCursor = false; }
 
             try
             {
-                if (text.Length == 0 && MessageBox.Show(this, "No text was found in " + (files.Length == 1 ? "that photo" : "those photos") + ". Make a note with just the " + (files.Length == 1 ? "photo" : "photos") + "?",
+                if (text.Length == 0 && Msg.Show(this, "No text was found in " + (files.Length == 1 ? "that photo" : "those photos") + ". Make a note with just the " + (files.Length == 1 ? "photo" : "photos") + "?",
                         AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 string title = files.Length == 1 ? Path.GetFileNameWithoutExtension(files[0]) : "Scanned notes";
                 using (var d = new ScanReviewDialog(text.ToString(), title, files.Length))
                 {
-                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    if (d.ShowInApp(this) != DialogResult.OK) return;
                     using (var nb = new NoteBuilder())
                     {
                         nb.Text(d.Result, false);
@@ -1592,7 +1622,7 @@ namespace StudyNotes
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "That picture couldn't be opened.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Msg.Show(this, "That picture couldn't be opened.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -1748,31 +1778,31 @@ namespace StudyNotes
         void OpenReview(Subject s)
         {
             SaveCurrent();
-            using (var f = new ReviewForm(data, SaveAll, () => FocusRunning, s)) f.ShowDialog(this);
+            using (var f = new ReviewForm(data, SaveAll, () => FocusRunning, s)) f.ShowInApp(this);
             UpdateStatus();
         }
 
         void OpenQuiz(Subject s)
         {
             SaveCurrent();
-            using (var f = new QuizForm(data, SaveAll, () => FocusRunning, s)) f.ShowDialog(this);
+            using (var f = new QuizForm(data, SaveAll, () => FocusRunning, s)) f.ShowInApp(this);
             UpdateStatus();
         }
 
         void OpenSelfTest()
         {
-            if (curNote == null) { MessageBox.Show(this, "Open a note first.", AppName); return; }
+            if (curNote == null) { Msg.Show(this, "Open a note first.", AppName); return; }
             SaveCurrent();
-            using (var f = new SelfTestForm(curNote)) f.ShowDialog(this);
+            using (var f = new SelfTestForm(curNote)) f.ShowInApp(this);
         }
 
         void OpenMistakes()
         {
             SaveCurrent();
             List<Card> practise = null;
-            using (var f = new MistakeForm(data, SaveAll, cards => practise = cards)) f.ShowDialog(this);
+            using (var f = new MistakeForm(data, SaveAll, cards => practise = cards)) f.ShowInApp(this);
             if (practise != null)
-                using (var q = new QuizForm(data, SaveAll, () => FocusRunning, null, practise)) q.ShowDialog(this);
+                using (var q = new QuizForm(data, SaveAll, () => FocusRunning, null, practise)) q.ShowInApp(this);
             UpdateStatus();
         }
 
@@ -1780,7 +1810,7 @@ namespace StudyNotes
         {
             SaveCurrent();
             Note open = null;
-            using (var f = new StatsForm(data, n => open = n)) f.ShowDialog(this);
+            using (var f = new StatsForm(data, n => open = n)) f.ShowInApp(this);
             if (open != null && data.SubjectOf(open) != null) SelectNote(open);
         }
 
@@ -1796,7 +1826,7 @@ namespace StudyNotes
 
         void ShowInfo(string title, string text)
         {
-            using (var d = new InfoDialog(title, text)) d.ShowDialog(this);
+            using (var d = new InfoDialog(title, text)) d.ShowInApp(this);
         }
 
         // ───────────────────────── theme ─────────────────────────
@@ -1832,7 +1862,7 @@ namespace StudyNotes
 
         void OpenAppearance()
         {
-            using (var d = new AppearanceDialog(data.Settings, ApplyAppearance)) d.ShowDialog(this);
+            using (var d = new AppearanceDialog(data.Settings, ApplyAppearance)) d.ShowInApp(this);
             Storage.Save(data);
         }
 
@@ -2029,6 +2059,7 @@ namespace StudyNotes
                 if (r.Known) examLabel.Text += "  \u00B7  " + r.Percent + "% ready";
             }
             examLabel.ForeColor = next != null && next.DaysToExam().Value <= 7 ? Theme.Bad : Theme.Text;
+            FitStatus();
         }
 
         // ───────────────────────── Pomodoro ─────────────────────────
@@ -2111,7 +2142,7 @@ namespace StudyNotes
         {
             using (var d = new PomodoroDialog(data.Settings))
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (d.ShowInApp(this) != DialogResult.OK) return;
                 d.ApplyTo(data.Settings);
             }
             Storage.Save(data);
@@ -2146,7 +2177,7 @@ namespace StudyNotes
 
         void ExportNote()
         {
-            if (curNote == null) { MessageBox.Show(this, "Open a note first.", AppName); return; }
+            if (curNote == null) { Msg.Show(this, "Open a note first.", AppName); return; }
             SaveCurrent();
             string safe = new string(curNote.Title.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()).Trim();
             if (safe.Length == 0) safe = "Note";
@@ -2165,12 +2196,12 @@ namespace StudyNotes
                     if (ext == ".rtf") File.WriteAllText(d.FileName, Theme.ToStoredRtf(editor.Rtf), Encoding.ASCII);
                     else if (ext == ".txt") File.WriteAllText(d.FileName, curNote.Title + Environment.NewLine + Environment.NewLine + editor.Text.Replace("\n", Environment.NewLine), Encoding.UTF8);
                     else PdfExport.Write(d.FileName, curNote.Title, editor.Text);
-                    if (MessageBox.Show(this, "Exported to:\n" + d.FileName + "\n\nOpen it now?", "Export complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    if (Msg.Show(this, "Exported to:\n" + d.FileName + "\n\nOpen it now?", "Export complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                         Process.Start(d.FileName);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "Couldn't export: " + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Msg.Show(this, "Couldn't export: " + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
