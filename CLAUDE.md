@@ -125,13 +125,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.4** (calendar, exams and homework, study planner, .ics export, date import,
-  backup and restore; Calendar is an icon at the bottom left and the streak opens Stats).
-- Latest beta: **v1.5-beta.1**, all of 1.5: tabbed Stats (Overview, Mastery heatmap, Time of day,
-  Exam readiness) and the mistake journal. The README's beta link points at it.
-- Program.cs currently says 1.5.0 (beta 1).
-- Next: fixes in more 1.5 betas if needed, then stable 1.5. At 1.5 stable, add the Stats dashboard and
-  mistake journal to README's feature list.
+- Latest stable: **v1.5** (tabbed Stats: Mastery heatmap, Time of day, Exam readiness; mistake journal).
+- Latest beta: **v1.5-beta.1**, the same features as 1.5. The README's beta link says "No beta right
+  now" until the next beta.
+- Program.cs currently says 1.5.0.
+- Next: nothing agreed after 1.5 yet; ask the owner what 1.6 should hold.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
@@ -140,7 +138,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted text,
   confirmed by the user), and back up to / restore from a file. "Sync" means that file, which the
   user moves between PCs; the owner chose this over cloud-folder sync.
-- 1.5: mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
+- 1.5 (released): mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
   exam-readiness percent per upcoming test, mistake journal (each wrong answer saved with why).
 
 ## Testing safely

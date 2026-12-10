@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->**[Try the beta: 1.5 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.5-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
+<!-- beta -->_No beta right now._<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -19,7 +19,9 @@ Click **More info**, then **Run anyway**.
 - **Pictures** (paste or drag them in) and **checklists** you tick off
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
 - **Flashcards** written right in your notes (`term :: answer` or `{{cloze}}`), reviewed with spaced repetition
-- **Quiz** and **self-test** modes, plus study **stats**
+- **Quiz** and **self-test** modes
+- **Stats**: a red, yellow and green map of how well you know each topic, when you study best, and how ready you are for each exam
+- **Mistake journal**: every wrong answer saved with why you got it wrong, so you can practise those cards
 - **Calendar** with your exams and homework, a **study plan** that spreads review over the weeks before each exam, and export to Google Calendar, Outlook or Apple Calendar
 - **Import dates** from a syllabus or school calendar
 - **Pomodoro timer** for focused study sessions
