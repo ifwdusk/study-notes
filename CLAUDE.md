@@ -98,14 +98,14 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.2** (themes, customization, text colours, multi-colour highlights, comments).
-- Latest beta: **v1.3-beta.2**: imports (Quizlet, Anki, Word/Google Docs, photos with OCR). Beta 1 had
-  pictures and checklists. Next is 1.4 (roadmap below).
-- Program.cs currently says 1.3.0-beta.2.
+- Latest stable: **v1.3** (pictures, checklists, imports with OCR).
+- Latest beta: **v1.3-beta.2**, the same features as 1.3. The README's beta link says "No beta right
+  now" until 1.4 beta 1.
+- Program.cs currently says 1.3.0.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
-  Docs .docx, photos with Windows OCR). Both are published; 1.3 has no more planned features.
+  Docs .docx, photos with Windows OCR). Released as stable 1.3.
 - 1.4: calendar view (exams, study sessions, cards due), study planner that spreads review before
   each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted text,
   confirmed by the user), and back up to / restore from a file. "Sync" means that file, which the
