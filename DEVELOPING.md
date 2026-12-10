@@ -45,6 +45,8 @@ translated to the current theme and font on screen, so changing the look never c
 - src/Cards.cs: flashcard extraction ("term :: answer" and {{cloze}}) and spaced repetition
 - src/StudyForms.cs: Review and Quiz windows
 - src/ExtraForms.cs: Self-test and Stats windows
+- src/Calendar.cs: calendar window, exam dialog, study planner and .ics export
+- src/Import.cs: pictures, imports (Quizlet, Anki, .docx) and text recognition
 - src/Dialogs.cs: small dialogs
 - src/Theme.cs: themes, colours, fonts, icons and the rounded/flat drawing
 - src/Appearance.cs: the Customize appearance window

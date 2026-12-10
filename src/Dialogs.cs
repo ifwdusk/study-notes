@@ -66,19 +66,6 @@ namespace StudyNotes
         }
     }
 
-    public class ExamDialog : BaseDialog
-    {
-        readonly DateTimePicker picker;
-        public DateTime Date { get { return picker.Value.Date; } }
-
-        public ExamDialog(string subject, DateTime initial) : base("Exam date — " + subject, 360)
-        {
-            picker = new DateTimePicker { Format = DateTimePickerFormat.Long, Value = initial, Width = 240 };
-            AddRow("Exam date:", picker);
-            ResumeLayout(false);
-        }
-    }
-
     public class PomodoroDialog : BaseDialog
     {
         readonly NumericUpDown focus, brk, longBrk;

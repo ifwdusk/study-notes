@@ -37,6 +37,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
 | Import.cs | Pictures (RTF encoding), NoteBuilder, Quizlet/Anki and .docx import, OCR, import dialogs |
+| Calendar.cs | Planner (review sessions before exams, .ics export), ExamDialog, CalendarForm (Ctrl+Shift+D) |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
 ## Rules that are easy to break
@@ -62,6 +63,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Settings.Highlight and Settings.TextColor are the last colours picked from the toolbar dropdowns
   (the "pens"). Before 1.2 beta 2 all highlights were stored yellow and shown in Settings.Highlight;
   `Settings.HighlightsPerText` marks that the one-time migration in `AppData.Fix` has run.
+- **Exams**: `Subject.Exams` holds each exam (Id, Name, Date as yyyy-MM-dd). `Subject.ExamDate` is
+  legacy: `AppData.Fix` migrates it into Exams once, and `SyncExamDate()` keeps it set to the next
+  exam. Planned review sessions aren't stored: `Planner` works them out (21, 14, 10, 7, 5, 3, 2 and
+  1 days before each exam). Only ticked sessions are saved, in `AppData.PlanDone` as `examId|yyyy-MM-dd`.
+- Flat checkboxes get the colour of the surface behind them (`Theme.OpaqueCheckBack`). On a
+  transparent background the box is drawn white with the tick in the text colour, which hid the tick in dark themes.
 - **Settings use DataContract**, which skips field initializers. A new setting must treat
   null, 0 or false as "use the default". Migrations go in `Settings.Fix()`.
 - **Fonts**: use `Theme.UiFont(size)`, never `new Font("Segoe UI", ...)`.
@@ -99,9 +106,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.3** (pictures, checklists, imports with OCR).
-- Latest beta: **v1.3-beta.2**, the same features as 1.3. The README's beta link says "No beta right
-  now" until 1.4 beta 1.
-- Program.cs currently says 1.3.0.
+- Latest beta: **v1.4-beta.1** (calendar view, exams per subject, study planner, .ics export).
+  The README's beta link points at it.
+- Program.cs currently says 1.4.0 (beta 1).
+- Next: 1.4 beta 2 (syllabus/.ics import, backup and restore). Add the calendar to README's feature
+  list at 1.4 stable.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google

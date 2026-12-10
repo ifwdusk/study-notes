@@ -155,6 +155,7 @@ namespace StudyNotes
                 Item("Pomodoro settings...", Keys.None, PomodoroSettings),
                 new ToolStripSeparator(),
                 Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats),
+                Item("Calendar and study plan", Keys.Control | Keys.Shift | Keys.D, OpenCalendar),
             });
             var view = new ToolStripMenuItem("&View");
             darkItem = Item("Dark mode", Keys.Control | Keys.D, ToggleDark);
@@ -317,6 +318,7 @@ namespace StudyNotes
             tools.Items.Add(Tool("Quiz", "Quiz yourself (Ctrl+Q)", () => OpenQuiz(null), FontStyle.Regular, "\uE897"));
             tools.Items.Add(Tool("Self-test", "Hide answers in this note and reveal them (Ctrl+T)", OpenSelfTest, FontStyle.Regular, "\uE890"));
             tools.Items.Add(Tool("Stats", "Study stats (Ctrl+Shift+S)", OpenStats, FontStyle.Regular, "\uE9D2"));
+            tools.Items.Add(Tool("Calendar", "Exams and study plan (Ctrl+Shift+D)", OpenCalendar, FontStyle.Regular, "\uE787"));
 
             tagBox = new ToolStripComboBox { Alignment = ToolStripItemAlignment.Right, DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 150, ToolTipText = "Filter by #tag" };
             tagBox.Items.Add("All tags");
@@ -445,8 +447,8 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 Item("Rename...", Keys.None, RenameSubject, "F2"),
                 BuildColorMenu(),
-                Item("Set exam date...", Keys.None, SetExamDate),
-                Item("Clear exam date", Keys.None, () => { if (curSubject != null) { curSubject.ExamDate = null; SaveAll(); subjectList.Invalidate(); UpdateStatus(); } }),
+                Item("Add exam...", Keys.None, AddExamForSubject),
+                Item("Exams and study plan (Calendar)...", Keys.None, OpenCalendar),
                 new ToolStripSeparator(),
                 Item("Review this subject", Keys.None, () => OpenReview(curSubject)),
                 Item("Quiz this subject", Keys.None, () => OpenQuiz(curSubject)),
@@ -922,17 +924,24 @@ namespace StudyNotes
             UpdateMeta();
         }
 
-        void SetExamDate()
+        void AddExamForSubject()
         {
             if (curSubject == null) return;
-            DateTime init;
-            if (!DateTime.TryParse(curSubject.ExamDate, out init) || init < DateTime.Today) init = DateTime.Today.AddDays(14);
-            using (var d = new ExamDialog(curSubject.Name, init))
+            using (var d = new ExamDialog("Add exam", data.Subjects, curSubject, "Exam", DateTime.Today.AddDays(14)))
             {
-                if (d.ShowDialog(this) != DialogResult.OK) return;
-                curSubject.ExamDate = d.Date.ToString("yyyy-MM-dd");
+                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                d.Subject.Exams.Add(new Exam { Name = d.ExamName, Date = d.Date.ToString("yyyy-MM-dd") });
+                d.Subject.SyncExamDate();
             }
             SaveAll();
+            subjectList.Invalidate();
+            UpdateStatus();
+        }
+
+        void OpenCalendar()
+        {
+            SaveCurrent();
+            using (var f = new CalendarForm(data, SaveAll, s => OpenReview(s))) f.ShowDialog(this);
             subjectList.Invalidate();
             UpdateStatus();
         }
@@ -2034,7 +2043,7 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 - Quiz (Ctrl+Q): multiple choice or type-the-answer, using your flashcards.
 - Self-test (Ctrl+T): covers the answers in the current note. Click a grey block to reveal it.
 - Pomodoro timer (F5): bottom-right corner. 25 minutes of focus, then a break.
-- Exam countdown: right-click a subject and choose Set exam date.
+- Exams and study plan: open the Calendar (Ctrl+Shift+D) and add your exam dates. Review sessions are planned for you in the days before each one.
 - Stats (Ctrl+Shift+S): your streak, study time and cards mastered.
 - Make it yours: View > Customize appearance (Ctrl+,) for themes, colours and fonts. Ctrl+D switches light/dark. All shortcuts: F1.
 #welcome";
@@ -2065,6 +2074,7 @@ STUDY
   Ctrl+R              Review due flashcards
   Ctrl+Q              Quiz
   Ctrl+T              Self-test the current note
+  Ctrl+Shift+D        Calendar: exams and study plan
   Ctrl+Shift+S        Stats
   F5 / Shift+F5       Start-pause / reset the Pomodoro timer
 

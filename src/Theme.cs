@@ -450,6 +450,16 @@ namespace StudyNotes
             }
         }
 
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> checkBackHooked =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Control, object>();
+
+        // Gives a checkbox the colour of the nearest opaque control behind it.
+        static void OpaqueCheckBack(Control c)
+        {
+            for (var p = c.Parent; p != null; p = p.Parent)
+                if (p.BackColor.A == 255) { c.BackColor = p.BackColor; return; }
+        }
+
         static void ApplyTo(Control c)
         {
             SwapFont(c);
@@ -488,6 +498,16 @@ namespace StudyNotes
                 bb.FlatStyle = FlatStyle.Flat;
                 bb.FlatAppearance.BorderColor = Border;
                 bb.FlatAppearance.CheckedBackColor = Accent;
+                // A flat box on a transparent background is drawn white with the tick in the
+                // text colour, so dark themes hid the tick. Use the surface's own colour instead.
+                object seen;
+                if (!checkBackHooked.TryGetValue(c, out seen))
+                {
+                    checkBackHooked.Add(c, null);
+                    c.ParentChanged += (s, e) => OpaqueCheckBack((Control)s);
+                    c.HandleCreated += (s, e) => OpaqueCheckBack((Control)s);
+                }
+                OpaqueCheckBack(c);
             }
             else if (c is Label || c is GroupBox)
             {

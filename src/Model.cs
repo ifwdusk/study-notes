@@ -38,20 +38,51 @@ namespace StudyNotes
     }
 
     [DataContract]
+    public class Exam
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N");
+        [DataMember] public string Name = "Exam"; // e.g. Midterm, Final, Quiz 3
+        [DataMember] public string Date;          // yyyy-MM-dd
+
+        public DateTime? When()
+        {
+            DateTime d;
+            return DateTime.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
+        }
+
+        /// "Exam" alone says nothing extra, so labels use the subject name then.
+        public string Label(Subject s) { return string.IsNullOrWhiteSpace(Name) || Name == "Exam" ? s.Name + " exam" : s.Name + ": " + Name; }
+    }
+
+    [DataContract]
     public class Subject
     {
         [DataMember] public string Id = Guid.NewGuid().ToString("N");
         [DataMember] public string Name = "New subject";
-        [DataMember] public string ExamDate; // yyyy-MM-dd or null
+        [DataMember] public string ExamDate; // the next exam (kept for versions before 1.4), yyyy-MM-dd or null
+        [DataMember] public List<Exam> Exams; // all exams; null in data files before 1.4
         [DataMember] public string Color;    // #RRGGBB or null for an automatic colour
         [DataMember] public List<Note> Notes = new List<Note>();
 
+        /// The next exam from today, or the most recent one if they're all past.
+        public Exam NextExam()
+        {
+            var dated = (Exams ?? new List<Exam>()).Where(e => e.When().HasValue).OrderBy(e => e.When().Value).ToList();
+            return dated.FirstOrDefault(e => e.When().Value >= DateTime.Today) ?? dated.LastOrDefault();
+        }
+
         public int? DaysToExam()
         {
-            DateTime d;
-            if (string.IsNullOrEmpty(ExamDate) || !DateTime.TryParseExact(ExamDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d))
-                return null;
-            return (int)(d.Date - DateTime.Today).TotalDays;
+            var e = NextExam();
+            if (e == null) return null;
+            return (int)(e.When().Value - DateTime.Today).TotalDays;
+        }
+
+        /// Keeps ExamDate (read by versions before 1.4) pointing at the next exam.
+        public void SyncExamDate()
+        {
+            var e = NextExam();
+            ExamDate = e == null ? null : e.Date;
         }
 
         public static string ExamText(int days)
@@ -148,6 +179,7 @@ namespace StudyNotes
         [DataMember] public List<CardState> Cards = new List<CardState>();
         [DataMember] public List<DayLog> Log = new List<DayLog>();
         [DataMember] public Settings Settings = new Settings();
+        [DataMember] public List<string> PlanDone = new List<string>(); // planned study sessions ticked off (Planner keys)
         public Dictionary<string, CardState> Index; // not saved
 
         public void Fix()
@@ -156,6 +188,7 @@ namespace StudyNotes
             if (Cards == null) Cards = new List<CardState>();
             if (Log == null) Log = new List<DayLog>();
             if (Settings == null) Settings = new Settings();
+            if (PlanDone == null) PlanDone = new List<string>();
             if (Settings.FocusMinutes <= 0) Settings.FocusMinutes = 25;
             if (Settings.BreakMinutes <= 0) Settings.BreakMinutes = 5;
             if (Settings.LongBreakMinutes <= 0) Settings.LongBreakMinutes = 15;
@@ -174,6 +207,15 @@ namespace StudyNotes
             {
                 if (s.Notes == null) s.Notes = new List<Note>();
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
+                if (s.Exams == null)
+                {
+                    // before 1.4 a subject had at most one exam date
+                    s.Exams = new List<Exam>();
+                    if (!string.IsNullOrEmpty(s.ExamDate)) s.Exams.Add(new Exam { Date = s.ExamDate });
+                }
+                s.Exams.RemoveAll(e => e == null || !e.When().HasValue);
+                foreach (var e in s.Exams) if (string.IsNullOrEmpty(e.Id)) e.Id = Guid.NewGuid().ToString("N");
+                s.SyncExamDate();
                 foreach (var n in s.Notes)
                 {
                     if (string.IsNullOrEmpty(n.Id)) n.Id = Guid.NewGuid().ToString("N");
