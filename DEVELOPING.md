@@ -56,6 +56,8 @@ turns this off.
 - src/Program.cs: startup, single-instance check, version number
 - src/Updater.cs: update check, What's New dialog, download and install
 - src/MainForm.cs: main window, notes editor, Pomodoro timer, export
+- src/Sidebar.cs: the left sidebar (Home, subjects that open to show topics and notes, drag and drop)
+- src/Home.cs: the Home page and its customizable cards
 - src/Model.cs: data classes and saving (JSON in %AppData%\StudyNotes)
 - src/Cards.cs: flashcard extraction ("term :: answer" and {{cloze}}) and spaced repetition
 - src/StudyForms.cs: Review and Quiz windows
@@ -77,6 +79,7 @@ turns this off.
 
 ## Testing without touching your notes
 Set STUDYNOTES_DATA to a folder before starting the app and it keeps its data there
-instead of in %AppData%\StudyNotes:
+instead of in %AppData%\StudyNotes. A copy with its own data folder can run beside the
+normal app (each data folder has its own single-instance check):
 
     $env:STUDYNOTES_DATA = "$env:TEMP\sn-test"; .\bin\Release\net48\StudyNotes.exe

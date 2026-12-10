@@ -216,6 +216,27 @@ namespace StudyNotes
         /// For the buttons and shortcuts that open a page: opens it when nothing is open, closes it
         /// when it's the page on top (press Calendar again to leave the Calendar), and from another
         /// page goes straight to it. Does nothing while a question card is waiting for an answer.
+        /// Runs a change to the main window behind a short crossfade from how it looked before.
+        public static void Crossfade(Form main, Action change, int ms = 160)
+        {
+            bool anim = Motion.On && main != null && main.Visible && main.WindowState != FormWindowState.Minimized;
+            Surface before = anim ? Surface.Capture(main) : null;
+            Curtain curtain = before != null ? Curtain.Open(main, before) : null;
+            try { change(); }
+            finally
+            {
+                if (curtain != null)
+                {
+                    Surface after = Surface.Capture(main);
+                    if (after != null && after.Width == before.Width && after.Height == before.Height) curtain.Fade(before, after, ms);
+                    if (after != null) after.Dispose();
+                    curtain.Close();
+                    curtain.Dispose();
+                }
+                if (before != null) before.Dispose();
+            }
+        }
+
         public static void Toggle(Type page, Action open)
         {
             if (stack.Count == 0) { open(); return; }
@@ -656,6 +677,15 @@ namespace StudyNotes
         void Dim(float alpha)
         {
             back.Blend(black, new Rectangle(0, 0, 1, 1), 0, 0, alpha * Motion.DimAlpha / 255f, back.Width, back.Height);
+        }
+
+        public void Fade(Surface before, Surface after, int ms)
+        {
+            Run(ms, t =>
+            {
+                back.Copy(before);
+                back.Blend(after, new Rectangle(0, 0, after.Width, after.Height), 0, 0, Motion.EaseOut(t));
+            });
         }
 
         /// The page fades in while sliding from the right.

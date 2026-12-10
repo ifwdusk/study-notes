@@ -364,6 +364,18 @@ namespace StudyNotes
 
         public static bool HasIcons { get { return IconFamily != null; } }
 
+        static readonly Dictionary<int, Font> iconFonts = new Dictionary<int, Font>();
+
+        /// A shared icon font for painting code (falls back to the interface font). Don't dispose it.
+        public static Font IconFont(float size)
+        {
+            if (IconFamily == null) return PaintFont(size);
+            int k = (int)Math.Round(size * 100);
+            Font f;
+            if (!iconFonts.TryGetValue(k, out f)) iconFonts[k] = f = new Font(IconFamily, size);
+            return f;
+        }
+
         /// Draws an icon-font glyph, centred, into a px × px bitmap.
         public static Bitmap Glyph(string glyph, Color color, int px)
         {
@@ -897,9 +909,9 @@ namespace StudyNotes
             static void DrawField(Graphics g, TagPicker it)
             {
                 float s = Scale(null);
-                var owner = it.Owner;
-                float h = owner.Height - 9 * s;
-                var r = new RectangleF(0.5f, 4 * s - it.Bounds.Y, it.Width - 1.5f, h);
+                // stay inside the item's own bounds: drawing from the toolbar's height clipped the bottom edge
+                float h = Math.Min(it.Height - 2f, it.Owner.Height - 9 * s);
+                var r = new RectangleF(0.5f, (float)Math.Floor((it.Height - h) / 2f) + 0.5f, it.Width - 1.5f, h - 1f);
                 bool open = it.DropDown.Visible;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 using (var path = Round(r, Math.Max(3 * s, Math.Min(r.Height / 2, RadiusBase * s))))

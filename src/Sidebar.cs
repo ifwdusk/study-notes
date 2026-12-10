@@ -1,0 +1,564 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace StudyNotes
+{
+    /// The left sidebar: Home, then each subject, which opens to show its topics and notes.
+    /// While searching or filtering by tag it lists the matching notes instead.
+    public class NavTree : ListBox
+    {
+        public enum Kind { Home, Header, Subject, Topic, Note, Empty }
+
+        public sealed class Row
+        {
+            public Kind Kind;
+            public Subject Subject;
+            public Topic Topic;
+            public Note Note;
+            public int Depth;
+            public int Color;      // the subject's position, for its automatic colour
+            public string Text;
+            public bool Selectable { get { return Kind != Kind.Header && Kind != Kind.Empty; } }
+            public override string ToString() { return Note != null ? Note.Title : Topic != null ? Topic.Name : Subject != null ? Subject.Name : Text ?? ""; }
+        }
+
+        AppData data;
+        List<Note> results;            // non-null while filtering
+        int hover = -1, dropTarget = -1, lastSelected = -1;
+        bool hoverPlus;
+        bool building;
+        Point dragFrom;
+        Note dragNote;
+
+        public Font SubjectFont, SubjectBold, Small, NoteTitle, NotePreview;
+        public bool Previews = true;
+        public float Density = 1f;
+
+        public event Action HomeChosen;
+        public event Action<Subject> SubjectChosen;
+        public event Action<Subject, Topic> TopicChosen;
+        public event Action<Note> NoteChosen;
+        public event Action AddSubject;
+        public event Action<Subject, Topic> AddNote;
+        public event Action<Note, Subject, Topic> NoteDropped;
+        public event Action Changed;   // a subject or topic was opened or closed
+        public event Action DeletePressed, RenamePressed;
+
+        public NavTree()
+        {
+            DrawMode = DrawMode.OwnerDrawVariable;
+            BorderStyle = BorderStyle.None;
+            IntegralHeight = false;
+            AllowDrop = true;
+            Tag = "sidebar";
+        }
+
+        public Row Selected { get { return SelectedItem as Row; } }
+        public bool HomeSelected { get { var r = Selected; return r != null && r.Kind == Kind.Home; } }
+
+        // ─────────── building ───────────
+
+        /// Rebuilds the rows. results = the notes to list while filtering, null for the normal tree.
+        public void Rebuild(AppData d, List<Note> filtered)
+        {
+            data = d;
+            results = filtered;
+            var keep = Selected;
+            int top = TopIndex;
+            building = true;
+            BeginUpdate();
+            Items.Clear();
+            Items.Add(new Row { Kind = Kind.Home, Text = "Home" });
+            if (results != null)
+            {
+                Items.Add(new Row { Kind = Kind.Header, Text = results.Count == 1 ? "1 RESULT" : results.Count + " RESULTS" });
+                foreach (var n in results) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0 });
+                if (results.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes match", Depth = 0 });
+            }
+            else
+            {
+                Items.Add(new Row { Kind = Kind.Header, Text = "SUBJECTS" });
+                for (int i = 0; i < data.Subjects.Count; i++)
+                {
+                    var s = data.Subjects[i];
+                    Items.Add(new Row { Kind = Kind.Subject, Subject = s, Color = i });
+                    if (s.Collapsed) continue;
+                    var byTime = s.Notes.OrderByDescending(n => n.Modified).ToList();
+                    foreach (var t in s.Topics)
+                    {
+                        Items.Add(new Row { Kind = Kind.Topic, Subject = s, Topic = t, Depth = 1, Color = i });
+                        if (t.Collapsed) continue;
+                        var inTopic = byTime.Where(n => n.TopicId == t.Id).ToList();
+                        foreach (var n in inTopic) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Topic = t, Depth = 2 });
+                        if (inTopic.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes in this topic yet", Depth = 2 });
+                    }
+                    foreach (var n in byTime.Where(n => s.TopicOf(n) == null)) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Depth = 1 });
+                    if (s.Notes.Count == 0 && s.Topics.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes yet", Depth = 1 });
+                }
+                if (data.Subjects.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "Add a subject with +", Depth = 0 });
+            }
+            Items.Add(new Row { Kind = Kind.Empty, Text = "" });   // room below the last row, which the native list can't scroll fully into view
+            int idx = keep == null ? -1 : IndexOf(keep);
+            SelectedIndex = idx;
+            lastSelected = idx;
+            if (top < Items.Count) TopIndex = top;
+            EndUpdate();
+            building = false;
+            hover = -1;
+        }
+
+        int IndexOf(Row r)
+        {
+            for (int i = 0; i < Items.Count; i++)
+            {
+                var x = (Row)Items[i];
+                if (x.Kind != r.Kind) continue;
+                if (x.Kind == Kind.Home || x.Note != null && x.Note == r.Note || x.Note == null && x.Topic != null && x.Topic == r.Topic
+                    || x.Kind == Kind.Subject && x.Subject == r.Subject) return i;
+            }
+            return -1;
+        }
+
+        int Find(Func<Row, bool> f)
+        {
+            for (int i = 0; i < Items.Count; i++) if (f((Row)Items[i])) return i;
+            return -1;
+        }
+
+        /// Selects a row without raising the Chosen events.
+        void Quiet(int i)
+        {
+            building = true;
+            SelectedIndex = i;
+            lastSelected = i;
+            building = false;
+        }
+
+        public void ShowHome() { Quiet(Find(r => r.Kind == Kind.Home)); }
+        public void ShowNote(Note n) { int i = Find(r => r.Note == n); Quiet(i); if (i >= 0) EnsureVisible(i); }
+        public void ShowSubject(Subject s) { int i = Find(r => r.Kind == Kind.Subject && r.Subject == s); Quiet(i); if (i >= 0) EnsureVisible(i); }
+        public void ShowTopic(Topic t) { int i = Find(r => r.Kind == Kind.Topic && r.Topic == t); Quiet(i); if (i >= 0) EnsureVisible(i); }
+
+        void EnsureVisible(int i)
+        {
+            if (i < TopIndex) { TopIndex = i; return; }
+            // rows differ in height, so scroll a row at a time until this one fits
+            for (int guard = 0; guard < Items.Count && TopIndex < i && GetItemRectangle(i).Bottom > ClientSize.Height; guard++)
+                TopIndex = TopIndex + 1;
+        }
+
+        /// The note at row i, or the one above it, if it's in subject s (after a delete).
+        public Note NoteNear(int i, Subject s)
+        {
+            foreach (int j in new[] { i, i - 1 })
+                if (j >= 0 && j < Items.Count) { var r = (Row)Items[j]; if (r.Kind == Kind.Note && r.Subject == s) return r.Note; }
+            return null;
+        }
+
+        /// The first note row, for moving down from the search box.
+        public bool SelectFirstNote()
+        {
+            int i = Find(r => r.Kind == Kind.Note);
+            if (i < 0) return false;
+            SelectedIndex = i;
+            return true;
+        }
+
+        // ─────────── selection and clicks ───────────
+
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            if (building) return;
+            var r = Selected;
+            if (r == null) return;
+            if (!r.Selectable)
+            {
+                // headers and hints can't be selected: move on in the direction of travel
+                int dir = SelectedIndex >= lastSelected ? 1 : -1, i = SelectedIndex;
+                while (i >= 0 && i < Items.Count && !((Row)Items[i]).Selectable) i += dir;
+                if (i < 0 || i >= Items.Count) i = lastSelected;
+                Quiet(i);
+                r = Selected;
+                if (r == null) return;
+            }
+            lastSelected = SelectedIndex;
+            Raise(r);
+        }
+
+        void Raise(Row r)
+        {
+            switch (r.Kind)
+            {
+                case Kind.Home: if (HomeChosen != null) HomeChosen(); break;
+                case Kind.Subject: if (SubjectChosen != null) SubjectChosen(r.Subject); break;
+                case Kind.Topic: if (TopicChosen != null) TopicChosen(r.Subject, r.Topic); break;
+                case Kind.Note: if (NoteChosen != null) NoteChosen(r.Note); break;
+            }
+        }
+
+        int Px(float v) { return (int)Math.Round(v * Theme.Scale(this)); }
+
+        Rectangle PlusRect(int i)
+        {
+            var b = GetItemRectangle(i);
+            int w = Px(28);
+            return new Rectangle(b.Right - w - Px(10), b.Top, w, b.Height);
+        }
+
+        Rectangle ChevronRect(Row r, int i)
+        {
+            var b = GetItemRectangle(i);
+            int x = b.Left + Px(10 + 16 * r.Depth);
+            return new Rectangle(x, b.Top, Px(20), b.Height);
+        }
+
+        bool HasPlus(Row r) { return r.Kind == Kind.Header && results == null || r.Kind == Kind.Subject || r.Kind == Kind.Topic; }
+
+        public void Toggle(Row r)
+        {
+            if (r.Kind == Kind.Subject) r.Subject.Collapsed = !r.Subject.Collapsed;
+            else if (r.Kind == Kind.Topic) r.Topic.Collapsed = !r.Topic.Collapsed;
+            else return;
+            Rebuild(data, results);
+            if (Changed != null) Changed();
+        }
+
+        // Left clicks are handled before the native list sees them: it selects the row on button
+        // down, which would make every click look like a click on the already selected row.
+        protected override void WndProc(ref Message m)
+        {
+            if ((m.Msg == 0x0201 /* LBUTTONDOWN */ || m.Msg == 0x0203 /* LBUTTONDBLCLK */) && LeftDown(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF))))
+                return;
+            base.WndProc(ref m);
+        }
+
+        /// True when the click was used here and the native list mustn't select the row.
+        bool LeftDown(Point p)
+        {
+            dragNote = null;
+            int i = IndexFromPoint(p);
+            if (i < 0 || i >= Items.Count || !GetItemRectangle(i).Contains(p)) return false;
+            var r = (Row)Items[i];
+            if (HasPlus(r) && PlusRect(i).Contains(p) && (r.Kind == Kind.Header || i == hover))
+            {
+                if (r.Kind == Kind.Header) { if (AddSubject != null) AddSubject(); }
+                else if (AddNote != null) AddNote(r.Subject, r.Topic);
+                return true;
+            }
+            if (!r.Selectable) return true;   // headers and hints do nothing when clicked
+            bool folder = r.Kind == Kind.Subject || r.Kind == Kind.Topic;
+            if (folder && (ChevronRect(r, i).Contains(p) || i == SelectedIndex))
+            {
+                Focus();
+                Toggle(r);
+                return true;
+            }
+            // a closed subject or topic opens when it's picked
+            if (folder && (r.Kind == Kind.Subject ? r.Subject.Collapsed : r.Topic.Collapsed))
+            {
+                Focus();
+                Toggle(r);
+                i = r.Kind == Kind.Subject ? Find(x => x.Kind == Kind.Subject && x.Subject == r.Subject) : Find(x => x.Kind == Kind.Topic && x.Topic == r.Topic);
+                if (i >= 0) SelectedIndex = i;
+                return true;
+            }
+            if (r.Kind == Kind.Note) { dragNote = r.Note; dragFrom = p; }
+            return false;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right)
+            {
+                int i = IndexFromPoint(e.Location);
+                if (i >= 0 && i < Items.Count && ((Row)Items[i]).Selectable && GetItemRectangle(i).Contains(e.Location)) SelectedIndex = i;
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragNote != null && e.Button == MouseButtons.Left)
+            {
+                var ds = SystemInformation.DragSize;
+                if (Math.Abs(e.X - dragFrom.X) > ds.Width || Math.Abs(e.Y - dragFrom.Y) > ds.Height)
+                {
+                    var n = dragNote;
+                    dragNote = null;
+                    DoDragDrop(n, DragDropEffects.Move);
+                    SetDrop(-1);
+                }
+                return;
+            }
+            int i = IndexFromPoint(e.Location);
+            if (i >= Items.Count || i >= 0 && !GetItemRectangle(i).Contains(e.Location)) i = -1;
+            bool plus = i >= 0 && HasPlus((Row)Items[i]) && PlusRect(i).Contains(e.Location);
+            if (i != hover || plus != hoverPlus)
+            {
+                int old = hover;
+                hover = i; hoverPlus = plus;
+                if (old >= 0 && old < Items.Count) Invalidate(GetItemRectangle(old));
+                if (i >= 0) Invalidate(GetItemRectangle(i));
+            }
+            Cursor = plus ? Cursors.Hand : Cursors.Default;
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { dragNote = null; base.OnMouseUp(e); }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (hover >= 0 && hover < Items.Count) Invalidate(GetItemRectangle(hover));
+            hover = -1;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            var r = Selected;
+            if (r != null && (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right))
+            {
+                bool open = e.KeyCode == Keys.Right;
+                bool isOpen = r.Kind == Kind.Subject ? !r.Subject.Collapsed : r.Kind == Kind.Topic ? !r.Topic.Collapsed : false;
+                if ((r.Kind == Kind.Subject || r.Kind == Kind.Topic) && open != isOpen) Toggle(r);
+                else if (!open && r.Depth > 0)
+                {
+                    // go up to the topic or subject this row is in
+                    int i = SelectedIndex - 1;
+                    while (i >= 0 && ((Row)Items[i]).Depth >= r.Depth) i--;
+                    if (i >= 0) SelectedIndex = i;
+                }
+                e.Handled = true;
+                return;
+            }
+            if (e.KeyCode == Keys.Delete && DeletePressed != null) { DeletePressed(); e.Handled = true; return; }
+            if (e.KeyCode == Keys.F2 && RenamePressed != null) { RenamePressed(); e.Handled = true; return; }
+            base.OnKeyDown(e);
+        }
+
+        protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+
+        // ─────────── dragging notes onto subjects and topics ───────────
+
+        void SetDrop(int i)
+        {
+            if (i == dropTarget) return;
+            int old = dropTarget;
+            dropTarget = i;
+            if (old >= 0 && old < Items.Count) Invalidate(GetItemRectangle(old));
+            if (i >= 0 && i < Items.Count) Invalidate(GetItemRectangle(i));
+        }
+
+        int DropIndex(DragEventArgs e)
+        {
+            var p = PointToClient(new Point(e.X, e.Y));
+            int i = IndexFromPoint(p);
+            if (i < 0 || i >= Items.Count || !GetItemRectangle(i).Contains(p)) return -1;
+            var r = (Row)Items[i];
+            if (r.Kind == Kind.Note && r.Subject != null) i = Find(x => x.Kind == (r.Topic != null ? Kind.Topic : Kind.Subject) && (r.Topic != null ? x.Topic == r.Topic : x.Subject == r.Subject));
+            if (i < 0) return -1;
+            r = (Row)Items[i];
+            return r.Kind == Kind.Subject || r.Kind == Kind.Topic ? i : -1;
+        }
+
+        protected override void OnDragOver(DragEventArgs e)
+        {
+            base.OnDragOver(e);
+            if (!e.Data.GetDataPresent(typeof(Note))) { e.Effect = DragDropEffects.None; return; }
+            int i = DropIndex(e);
+            e.Effect = i >= 0 ? DragDropEffects.Move : DragDropEffects.None;
+            SetDrop(i);
+            // scroll near the edges
+            var p = PointToClient(new Point(e.X, e.Y));
+            if (p.Y < Px(24) && TopIndex > 0) TopIndex--;
+            else if (p.Y > ClientSize.Height - Px(24) && TopIndex < Items.Count - 1) TopIndex++;
+        }
+
+        protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); SetDrop(-1); }
+
+        protected override void OnDragDrop(DragEventArgs e)
+        {
+            base.OnDragDrop(e);
+            int i = DropIndex(e);
+            SetDrop(-1);
+            var n = e.Data.GetData(typeof(Note)) as Note;
+            if (i < 0 || n == null) return;
+            var r = (Row)Items[i];
+            if (NoteDropped != null) NoteDropped(n, r.Subject, r.Topic);
+        }
+
+        // ─────────── drawing ───────────
+
+        protected override void OnMeasureItem(MeasureItemEventArgs e)
+        {
+            base.OnMeasureItem(e);
+            if (e.Index < 0 || e.Index >= Items.Count || SubjectFont == null) return;
+            var r = (Row)Items[e.Index];
+            float d = Density;
+            int h;
+            switch (r.Kind)
+            {
+                case Kind.Home: h = (int)(SubjectFont.Height * 2.4f * d); break;
+                case Kind.Header: h = (int)(Small.Height * 3.0f * d); break;
+                case Kind.Subject: h = (int)(SubjectFont.Height * 2.3f * d); break;
+                case Kind.Topic: h = (int)(SubjectFont.Height * 2.0f * d); break;
+                case Kind.Note: h = (int)(NoteTitle.Height * (Previews ? 3.2f : 2.1f) * d); break;
+                default: h = (int)(Small.Height * 2.2f * d); break;
+            }
+            e.ItemHeight = Math.Max(8, Math.Min(255, h));
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= Items.Count || SubjectFont == null) return;
+            var r = (Row)Items[e.Index];
+            var g = e.Graphics;
+            var b = e.Bounds;
+            float k = Theme.Scale(this);
+            bool sel = (e.State & DrawItemState.Selected) != 0 && r.Selectable;
+            bool hov = e.Index == hover && r.Selectable;
+            bool drop = e.Index == dropTarget;
+            using (var br = new SolidBrush(Theme.Sidebar)) g.FillRectangle(br, b);
+            Color back = Theme.Sidebar;
+            if (sel || hov || drop)
+            {
+                var rr = new RectangleF(b.Left + 8 * k, b.Top + 2 * k, b.Width - 16 * k, b.Height - 4 * k);
+                back = drop ? Theme.Blend(Theme.Accent, Theme.Sidebar, 0.25) : sel ? Theme.Selection : Theme.HoverOn(Theme.Sidebar);
+                Theme.FillRound(g, rr, Theme.Radius(this), back);
+                if (sel) Theme.FillRound(g, new RectangleF(rr.Left, rr.Top + rr.Height * 0.28f, 3 * k, rr.Height * 0.44f), 1.5f * k, Theme.Accent);
+            }
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            int indent = (int)((18 + 16 * r.Depth) * k);
+            int right = b.Right - (int)(16 * k);
+
+            switch (r.Kind)
+            {
+                case Kind.Home:
+                {
+                    DrawGlyph(g, "", new Rectangle(b.Left + (int)(16 * k), b.Top, (int)(20 * k), b.Height), sel ? Theme.Accent : Theme.Text);
+                    TextRenderer.DrawText(g, "Home", sel ? SubjectBold : SubjectFont, new Rectangle(b.Left + (int)(44 * k), b.Top, b.Width, b.Height), Theme.Text, back, flags);
+                    break;
+                }
+                case Kind.Header:
+                {
+                    using (var p = new Pen(Theme.Border)) g.DrawLine(p, b.Left + 14 * k, b.Top + 3 * k, b.Right - 14 * k, b.Top + 3 * k);
+                    TextRenderer.DrawText(g, r.Text, Theme.PaintFont(8.25f, FontStyle.Bold), new Rectangle(b.Left + (int)(14 * k), b.Top + (int)(4 * k), b.Width, b.Height - (int)(4 * k)), Theme.SubText, back, flags);
+                    if (results == null) DrawPlus(g, e.Index, back, true);
+                    break;
+                }
+                case Kind.Subject:
+                {
+                    var s = r.Subject;
+                    DrawChevron(g, ChevronRect(r, e.Index), !s.Collapsed);
+                    float dot = 9 * k;
+                    int dx = ChevronRect(r, e.Index).Right + (int)(2 * k);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (var br = new SolidBrush(Theme.SubjectColor(s, r.Color))) g.FillEllipse(br, dx, b.Top + (b.Height - dot) / 2f, dot, dot);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                    int textX = dx + (int)(18 * k);
+                    if (e.Index == hover) { DrawPlus(g, e.Index, back, false); right = PlusRect(e.Index).Left; }
+                    else
+                    {
+                        var days = s.DaysToExam();
+                        string info = s.Notes.Count.ToString();
+                        Color ic = Theme.SubText;
+                        if (days.HasValue && days.Value >= 0) { info = days.Value == 0 ? "exam today" : days.Value + "d to exam"; ic = days.Value <= 7 ? Theme.Bad : Theme.Accent; }
+                        int w = TextRenderer.MeasureText(g, info, Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + Px(2);
+                        TextRenderer.DrawText(g, info, Small, new Rectangle(right - w, b.Top, w, b.Height), ic, back, flags);
+                        right -= w;
+                    }
+                    TextRenderer.DrawText(g, s.Name, sel ? SubjectBold : SubjectFont, new Rectangle(textX, b.Top, right - textX - (int)(8 * k), b.Height), Theme.Text, back, flags);
+                    break;
+                }
+                case Kind.Topic:
+                {
+                    var t = r.Topic;
+                    var cr = ChevronRect(r, e.Index);
+                    DrawChevron(g, cr, !t.Collapsed);
+                    DrawGlyph(g, t.Collapsed ? "" : "", new Rectangle(cr.Right, b.Top, (int)(18 * k), b.Height), Theme.Blend(Theme.SubjectColor(r.Subject, r.Color), Theme.SubText, 0.6));
+                    int textX = cr.Right + (int)(24 * k);
+                    if (e.Index == hover) { DrawPlus(g, e.Index, back, false); right = PlusRect(e.Index).Left; }
+                    else
+                    {
+                        string info = r.Subject.Notes.Count(n => n.TopicId == t.Id).ToString();
+                        int w = TextRenderer.MeasureText(g, info, Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + Px(2);
+                        TextRenderer.DrawText(g, info, Small, new Rectangle(right - w, b.Top, w, b.Height), Theme.SubText, back, flags);
+                        right -= w;
+                    }
+                    TextRenderer.DrawText(g, t.Name, sel ? SubjectBold : SubjectFont, new Rectangle(textX, b.Top, right - textX - (int)(8 * k), b.Height), Theme.Text, back, flags);
+                    break;
+                }
+                case Kind.Note:
+                    DrawNote(g, r, b, indent, back, k);
+                    break;
+                default:
+                    TextRenderer.DrawText(g, r.Text, Small, new Rectangle(b.Left + indent + (int)(6 * k), b.Top, b.Width - indent, b.Height), Theme.SubText, back, flags);
+                    break;
+            }
+        }
+
+        void DrawNote(Graphics g, Row r, Rectangle b, int indent, Color back, float k)
+        {
+            var n = r.Note;
+            DateTime m;
+            string when = DateTime.TryParse(n.Modified, out m) ? (m.Date == DateTime.Today ? m.ToString("h:mm tt") : m.ToString("d MMM")) : "";
+            if (results != null && r.Subject != null) when = r.Subject.Name + "  ·  " + when;
+            int x = b.Left + indent + (int)(4 * k), w = b.Right - (int)(16 * k) - x;
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            string title = (n.Pinned ? "★ " : "") + n.Title;
+            if (!Previews)
+            {
+                int ww = TextRenderer.MeasureText(g, when, Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+                TextRenderer.DrawText(g, when, Small, new Rectangle(b.Right - ww - (int)(16 * k), b.Top, ww, b.Height), Theme.SubText, back, flags | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, title, NoteTitle, new Rectangle(x, b.Top, w - ww - (int)(10 * k), b.Height), Theme.Text, back, flags | TextFormatFlags.VerticalCenter);
+                return;
+            }
+            string preview = (n.PlainText ?? "");
+            if (preview.Length > 200) preview = preview.Substring(0, 200);
+            preview = preview.Replace("\r", " ").Replace("\n", " ").Trim();
+            int th = NoteTitle.Height, ph = NotePreview.Height;
+            int top = b.Top + (b.Height - th - ph - (int)(3 * k)) / 2;
+            TextRenderer.DrawText(g, title, NoteTitle, new Rectangle(x, top, w, th), Theme.Text, back, flags);
+            int y2 = top + th + (int)(3 * k);
+            int ww2 = TextRenderer.MeasureText(g, when, NotePreview, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
+            TextRenderer.DrawText(g, when, NotePreview, new Rectangle(x, y2, ww2, ph), Theme.Accent, back, flags);
+            if (preview.Length > 0)
+                TextRenderer.DrawText(g, preview, NotePreview, new Rectangle(x + ww2 + (int)(8 * k), y2, w - ww2 - (int)(8 * k), ph), Theme.SubText, back, flags);
+        }
+
+        void DrawChevron(Graphics g, Rectangle r, bool open)
+        {
+            float k = Theme.Scale(this), cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f, s = 3.5f * k;
+            var pts = open
+                ? new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) }
+                : new[] { new PointF(cx - s / 2, cy - s), new PointF(cx + s / 2, cy), new PointF(cx - s / 2, cy + s) };
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var p = new Pen(Theme.SubText, 1.5f * k)) g.DrawLines(p, pts);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        }
+
+        void DrawPlus(Graphics g, int i, Color back, bool always)
+        {
+            var r = PlusRect(i);
+            float k = Theme.Scale(this);
+            bool hot = i == hover && hoverPlus;
+            if (hot) Theme.FillRound(g, RectangleF.Inflate(new RectangleF(r.X, r.Y + (r.Height - r.Width) / 2f, r.Width, r.Width), -2 * k, -2 * k), 4 * k, Theme.HoverOn(back));
+            float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f, s = 5f * k;
+            using (var p = new Pen(hot ? Theme.Accent : always ? Theme.SubText : Theme.Text, 1.5f * k))
+            {
+                g.DrawLine(p, cx - s, cy, cx + s, cy);
+                g.DrawLine(p, cx, cy - s, cx, cy + s);
+            }
+        }
+
+        static void DrawGlyph(Graphics g, string glyph, Rectangle r, Color c)
+        {
+            if (!Theme.HasIcons) return;
+            TextRenderer.DrawText(g, glyph, Theme.IconFont(11f), r, c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
+}

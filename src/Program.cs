@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyVersion("1.6.0.0")]
 [assembly: AssemblyFileVersion("1.6.0.0")]
 // The version people see. A beta looks like "1.2.0-beta.1" and then only updates to newer betas.
-[assembly: AssemblyInformationalVersion("1.6.0-beta.3")]
+[assembly: AssemblyInformationalVersion("1.6.0-beta.4")]
 
 namespace StudyNotes
 {
@@ -18,12 +18,26 @@ namespace StudyNotes
     {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
+        // One window per data folder: a test copy with its own STUDYNOTES_DATA can run beside the real app.
+        static string MutexName()
+        {
+            string name = "StudyNotes_SingleInstance_7f3a";
+            string custom = Environment.GetEnvironmentVariable("STUDYNOTES_DATA");
+            if (!string.IsNullOrWhiteSpace(custom))
+            {
+                uint h = 2166136261;
+                foreach (char c in custom.Trim().TrimEnd('\\', '/').ToLowerInvariant()) { h ^= c; h *= 16777619; }
+                name += "_" + h.ToString("x8");
+            }
+            return name;
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
             bool afterUpdate = Array.IndexOf(args, "--after-update") >= 0;
             bool created;
-            using (var mutex = new Mutex(true, "StudyNotes_SingleInstance_7f3a", out created))
+            using (var mutex = new Mutex(true, MutexName(), out created))
             {
                 // After an update the old copy may still be closing: wait for it.
                 if (!created && afterUpdate)

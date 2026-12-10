@@ -20,6 +20,8 @@ namespace StudyNotes
         [DataMember] public string Created = DateTime.Now.ToString("s");
         [DataMember] public string Modified = DateTime.Now.ToString("s");
         [DataMember] public List<NoteComment> Comments; // null = none (older data files)
+        [DataMember] public string TopicId;   // the topic inside its subject; null = none
+        [DataMember] public bool Pinned;      // shown on Home under Pinned notes
 
         public IEnumerable<string> Tags()
         {
@@ -30,6 +32,15 @@ namespace StudyNotes
 
     /// A comment line in a note, and the text it is about. The comment is found again by its text;
     /// Anchor is the text that was selected when it was added (null = the whole line above).
+    /// A group of notes inside a subject, e.g. "Cells" in Biology.
+    [DataContract]
+    public class Topic
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N");
+        [DataMember] public string Name = "New topic";
+        [DataMember] public bool Collapsed;
+    }
+
     [DataContract]
     public class NoteComment
     {
@@ -80,6 +91,15 @@ namespace StudyNotes
         [DataMember] public List<HomeworkItem> Homework; // null in data files before 1.4 beta 2
         [DataMember] public string Color;    // #RRGGBB or null for an automatic colour
         [DataMember] public List<Note> Notes = new List<Note>();
+        [DataMember] public List<Topic> Topics = new List<Topic>();   // folders for notes inside the subject; null before 1.6
+        [DataMember] public bool Collapsed;       // its notes are hidden in the sidebar
+
+        public Topic TopicOf(Note n)
+        {
+            if (n == null || n.TopicId == null || Topics == null) return null;
+            foreach (var t in Topics) if (t.Id == n.TopicId) return t;
+            return null;
+        }
 
         /// The next exam from today, or the most recent one if they're all past.
         public Exam NextExam()
@@ -197,6 +217,14 @@ namespace StudyNotes
         [DataMember] public bool SquareCorners;
         [DataMember] public bool HidePreviews;
         [DataMember] public bool NoAnimations;     // false = pages and buttons animate
+        // Home page (1.6). null/0/false = the defaults.
+        [DataMember] public List<string> HomeWidgets;  // shown widgets in order, "id" or "id:wide"; null = Home.DefaultWidgets
+        [DataMember] public string HomeName;           // used in the greeting
+        [DataMember] public int HomeGoal;              // daily study goal in minutes, 0 = 60
+        [DataMember] public int HomeColumns;           // 0 = fit the width, else 1 to 3
+        [DataMember] public int HomeRecent;            // notes in Recent, 0 = 6
+        [DataMember] public bool HomeOnStart;          // open on Home instead of the last note
+        [DataMember] public string HomeMessage;        // a line under the greeting, null = none
 
         public Settings CloneAppearance()
         {
@@ -228,6 +256,7 @@ namespace StudyNotes
         [DataMember] public Settings Settings = new Settings();
         [DataMember] public List<string> PlanDone = new List<string>(); // planned study sessions ticked off (Planner keys)
         [DataMember] public List<Mistake> Mistakes = new List<Mistake>(); // the mistake journal, oldest first
+        [DataMember] public string HomeNote;   // the Home page's scratchpad
         public Dictionary<string, CardState> Index; // not saved
 
         public void Fix()
@@ -255,6 +284,8 @@ namespace StudyNotes
             foreach (var s in Subjects)
             {
                 if (s.Notes == null) s.Notes = new List<Note>();
+                if (s.Topics == null) s.Topics = new List<Topic>();
+                foreach (var n in s.Notes) if (n.TopicId != null && s.TopicOf(n) == null) n.TopicId = null;
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
                 if (s.Exams == null)
                 {

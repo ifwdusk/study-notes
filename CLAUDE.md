@@ -33,7 +33,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 |---|---|
 | Program.cs | Assembly version attributes, Main, single-instance mutex, `--after-update` |
 | Model.cs | Data classes, Settings, Storage (honours the `STUDYNOTES_DATA` env var) |
-| MainForm.cs | Main window, toolbar, lists, editor |
+| MainForm.cs | Main window, toolbar, editor; hosts the sidebar and Home |
+| Sidebar.cs | `NavTree`: the sidebar (Home row, subjects that open to topics and notes, search results, drag and drop) |
+| Home.cs | `HomeView`: the Home page, its widget cards and Customize mode; talks to MainForm through `IHomeHost` |
 | Theme.cs | Palettes, accents, fonts, icon glyphs, custom renderer, dark title bar and scrollbars |
 | Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
@@ -103,6 +105,18 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   (less caption and borders); below it the page scrolls. Windows Forms raises Shown for a hosted
   form by itself (posted), so ShowInApp raises it only as a fallback after that; raising it twice
   made the updater download twice and crash (fixed in 1.6 beta 3). Shown handlers should still be safe to repeat.
+- **Sidebar and topics** (1.6 beta 4): one `NavTree` (owner-draw ListBox) replaced the subject and note
+  lists. `Subject.Topics` (Id, Name, Collapsed) are folders; a note's `TopicId` puts it in one (null =
+  directly in the subject; `AppData.Fix` clears ids of deleted topics). `Subject.Collapsed`/`Topic.Collapsed`
+  are saved. Left clicks are handled in `NavTree.WndProc` before the native list selects the row
+  (otherwise every click looked like a click on the selected row and toggled it). `ShowNote/ShowSubject/
+  ShowTopic/ShowHome` select quietly; user picks raise `NoteChosen` etc. `Note.Pinned` puts it on Home.
+- **Home**: `Settings.HomeWidgets` lists the cards in order (`"id"` or `"id:wide"`; null = `HomeView.DefaultWidgets`),
+  plus HomeName, HomeMessage, HomeGoal (0 = 60), HomeColumns (0 = auto), HomeRecent (0 = 6), HomeOnStart.
+  The scratchpad is `AppData.HomeNote`. HomeView rebuilds its cards when it becomes visible (so after a
+  page closes) and on theme change. Switching to and from Home uses `Pages.Crossfade`.
+- The single-instance mutex includes a hash of `STUDYNOTES_DATA` when it's set, so a test copy runs beside
+  the owner's real app. Without the variable the name is unchanged (older versions and the updater rely on it).
 - Unhandled errors go to `Program.Report`, which also appends the stack trace to `errors.log` in the
   data folder. Ask the owner for that file when they report an error.
 - **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)

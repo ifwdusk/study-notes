@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace StudyNotes
 {
-    public class MainForm : Form
+    public class MainForm : Form, IHomeHost
     {
         const string AppName = "Study Notes";
         static Font BodyFont { get { return Theme.BodyFont; } }
@@ -21,31 +21,32 @@ namespace StudyNotes
         class ToolInfo { public string Glyph, Text, Short; public bool Compact, Letter; public Func<Color> Bar; }
         readonly Dictionary<ToolStripItem, ToolInfo> toolInfo = new Dictionary<ToolStripItem, ToolInfo>();
         Font fSubject, fSubjectSel, fSmall, fNoteTitle, fNotePreview;
-        int hoverSubject = -1, hoverNote = -1;
-        Panel editorHost, headPanel, editorGap, subjectHeader, noteHeader;
+        Panel editorHost, headPanel, editorGap;
         ToolStripMenuItem themeMenu;
         ToolStripDropDown quickDrop;
         QuickAppearancePanel quickPanel;
 
         readonly AppData data;
         Subject curSubject;
+        Topic curTopic;
         Note curNote;
-        bool loading, dirty, suppressSubjectEvent, suppressNoteEvent;
+        bool loading, dirty;
 
         // UI
         MenuStrip menu;
         ToolStrip tools;
         ToolStripTextBox searchBox;
         TagPicker tagBox;
-        ListBox subjectList, noteList;
+        NavTree nav;
+        HomeView home;
         TextBox titleBox;
         Label metaLabel, emptyHint;
         NoteEditor editor;
         Label streakLabel, todayLabel, dueLabel, examLabel, timerLabel;
         Button timerStart, timerReset, timerSkip;
         ToolStripMenuItem darkItem;
-        ContextMenuStrip subjectMenu, noteMenu;
-        SplitContainer split, leftSplit;
+        ContextMenuStrip subjectMenu, topicMenu, noteMenu;
+        SplitContainer split;
         NotifyIcon notify;
 
         readonly Timer autosave = new Timer { Interval = 900 };
@@ -191,6 +192,8 @@ namespace StudyNotes
             };
             view.DropDownItems.AddRange(new ToolStripItem[]
             {
+                Item("Home", Keys.Alt | Keys.Home, () => ShowHome(true), "Alt+Home"),
+                new ToolStripSeparator(),
                 Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,", false, typeof(AppearanceDialog)),
                 themeMenu,
                 darkItem,
@@ -339,7 +342,7 @@ namespace StudyNotes
             searchBox.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Escape) { searchBox.Text = ""; e.SuppressKeyPress = true; editor.Focus(); }
-                else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; if (noteList.Items.Count > 0) { noteList.Focus(); noteList.SelectedIndex = 0; } }
+                else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; nav.Focus(); nav.SelectFirstNote(); }
             };
             tagBox.Overflow = ToolStripItemOverflow.Never;
             searchBox.Overflow = ToolStripItemOverflow.Never;
@@ -347,58 +350,37 @@ namespace StudyNotes
             tools.Items.Add(searchBox);
         }
 
-        Panel Header(string text, Action add, string tip)
-        {
-            var p = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(14, 4, 8, 2), Tag = "sidebar" };
-            var l = new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.UiFont(8.25f, FontStyle.Bold), Tag = "sub" };
-            var b = new Button { Text = "+", Dock = DockStyle.Right, Width = 30, Font = Theme.UiFont(13f), FlatStyle = FlatStyle.Flat, Margin = new Padding(0) };
-            b.FlatAppearance.BorderSize = 0;
-            new ToolTip().SetToolTip(b, tip);
-            b.Click += (s, e) => add();
-            p.Controls.Add(l); p.Controls.Add(b);
-            return p;
-        }
-
         void BuildBody()
         {
             split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterWidth = 1 };
-            leftSplit = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 1 };
-            split.Panel1.Tag = leftSplit.Panel1.Tag = leftSplit.Panel2.Tag = "sidebar";
+            split.Panel1.Tag = "sidebar";
 
-            subjectList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Tag = "sidebar" };
-            subjectList.ItemHeight = (int)(Font.Height * 2.3);
-            subjectList.DrawItem += DrawSubject;
-            subjectList.SelectedIndexChanged += SubjectSelected;
-            subjectList.MouseDown += (s, e) => { if (e.Button == MouseButtons.Right) { int i = subjectList.IndexFromPoint(e.Location); if (i >= 0) subjectList.SelectedIndex = i; } };
-            subjectList.DoubleClick += (s, e) => RenameSubject();
-            subjectList.MouseMove += (s, e) => SetHover(subjectList, ref hoverSubject, subjectList.IndexFromPoint(e.Location));
-            subjectList.MouseLeave += (s, e) => SetHover(subjectList, ref hoverSubject, -1);
-            subjectList.KeyDown += (s, e) => { if (e.KeyCode == Keys.F2) RenameSubject(); else if (e.KeyCode == Keys.Delete) DeleteSubject(); };
-
-            noteList = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, Tag = "sidebar" };
-            noteList.ItemHeight = (int)(Font.Height * 3.4);
-            noteList.DrawItem += DrawNote;
-            noteList.SelectedIndexChanged += NoteSelected;
-            noteList.MouseDown += (s, e) => { if (e.Button == MouseButtons.Right) { int i = noteList.IndexFromPoint(e.Location); if (i >= 0) noteList.SelectedIndex = i; } };
-            noteList.MouseMove += (s, e) => SetHover(noteList, ref hoverNote, noteList.IndexFromPoint(e.Location));
-            noteList.MouseLeave += (s, e) => SetHover(noteList, ref hoverNote, -1);
-            noteList.KeyDown += (s, e) =>
+            nav = new NavTree { Dock = DockStyle.Fill };
+            nav.HomeChosen += () => ShowHome(true);
+            nav.SubjectChosen += s => ChooseSubject(s, null);
+            nav.TopicChosen += (s, t) => ChooseSubject(s, t);
+            nav.NoteChosen += NoteChosen;
+            nav.AddSubject += NewSubject;
+            nav.AddNote += (s, t) => { curSubject = s; curTopic = t; NewNote(); };
+            nav.NoteDropped += (n, s, t) => MoveNote(n, s, t);
+            nav.Changed += () => Storage.Save(data);
+            nav.DeletePressed += DeleteSelected;
+            nav.RenamePressed += RenameSelected;
+            nav.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right) ShowNavMenu(e.Location); };
+            nav.KeyDown += (s, e) =>
             {
-                if (e.KeyCode == Keys.Delete) DeleteNote();
-                else if (e.KeyCode == Keys.F2 || e.KeyCode == Keys.Enter) { titleBox.Focus(); titleBox.SelectAll(); e.SuppressKeyPress = true; }
+                var r = nav.Selected;
+                if (r == null) return;
+                if (e.KeyCode == Keys.Enter && r.Kind == NavTree.Kind.Note) { titleBox.Focus(); titleBox.SelectAll(); e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift)
+                {
+                    var b = nav.GetItemRectangle(nav.SelectedIndex);
+                    ShowNavMenu(new Point(b.Left + b.Width / 3, b.Top + b.Height / 2));
+                    e.SuppressKeyPress = true;
+                }
             };
-
             BuildContextMenus();
-            subjectList.ContextMenuStrip = subjectMenu;
-            noteList.ContextMenuStrip = noteMenu;
-
-            leftSplit.Panel1.Controls.Add(subjectList);
-            subjectHeader = Header("SUBJECTS", NewSubject, "New subject (Ctrl+Shift+N)");
-            leftSplit.Panel1.Controls.Add(subjectHeader);
-            leftSplit.Panel2.Controls.Add(noteList);
-            noteHeader = Header("NOTES", NewNote, "New note (Ctrl+N)");
-            leftSplit.Panel2.Controls.Add(noteHeader);
-            split.Panel1.Controls.Add(leftSplit);
+            split.Panel1.Controls.Add(nav);
 
             // editor side
             editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 20, 0, 8), Tag = "input" };
@@ -410,7 +392,7 @@ namespace StudyNotes
                 if (loading || curNote == null) return;
                 curNote.Title = titleBox.Text.Trim().Length == 0 ? "Untitled note" : titleBox.Text.Trim();
                 MarkDirty();
-                noteList.Invalidate();
+                nav.Invalidate();
             };
             titleBox.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
             metaLabel = new Label { Dock = DockStyle.Top, Height = 30, Tag = "sub", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 0, 4) };
@@ -434,7 +416,7 @@ namespace StudyNotes
             emptyHint = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f),
-                Text = "No note selected.\n\nCreate one with the + next to NOTES, or press Ctrl+N."
+                Text = "No note selected."
             };
             editorGap = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "input" };
             headPanel.Controls.Add(editorGap);
@@ -443,6 +425,9 @@ namespace StudyNotes
             editorHost.Controls.Add(editor);
             editorHost.Controls.Add(emptyHint);
             editorHost.Controls.Add(headPanel);
+            home = new HomeView(this) { Dock = DockStyle.Fill, Visible = false };
+            editorHost.Controls.Add(home);
+            home.BringToFront();
             split.Panel2.Controls.Add(editorHost);
             editorHost.Resize += (s, e) => LayoutEditor();
             editor.Resize += (s, e) => SetEditorRect();
@@ -453,7 +438,8 @@ namespace StudyNotes
             subjectMenu = new ContextMenuStrip();
             subjectMenu.Items.AddRange(new ToolStripItem[]
             {
-                Item("New note in this subject", Keys.None, NewNote),
+                Item("New note in this subject", Keys.None, () => { curTopic = null; NewNote(); }),
+                Item("New topic...", Keys.None, () => NewTopic()),
                 new ToolStripSeparator(),
                 Item("Rename...", Keys.None, RenameSubject, "F2"),
                 BuildColorMenu(),
@@ -464,13 +450,31 @@ namespace StudyNotes
                 Item("Review this subject", Keys.None, () => OpenReview(curSubject)),
                 Item("Quiz this subject", Keys.None, () => OpenQuiz(curSubject)),
                 new ToolStripSeparator(),
+                Item("Move up", Keys.None, () => MoveSubject(-1)),
+                Item("Move down", Keys.None, () => MoveSubject(1)),
                 Item("Delete subject...", Keys.None, DeleteSubject, "Del"),
             });
+            topicMenu = new ContextMenuStrip();
+            topicMenu.Items.AddRange(new ToolStripItem[]
+            {
+                Item("New note in this topic", Keys.None, NewNote),
+                new ToolStripSeparator(),
+                Item("Rename topic...", Keys.None, RenameTopic, "F2"),
+                Item("Move up", Keys.None, () => MoveTopic(-1)),
+                Item("Move down", Keys.None, () => MoveTopic(1)),
+                new ToolStripSeparator(),
+                Item("Delete topic...", Keys.None, DeleteTopic, "Del"),
+            });
+            topicMenu.Opening += (s, e) => { if (curTopic == null) e.Cancel = true; };
             noteMenu = new ContextMenuStrip();
             var move = new ToolStripMenuItem("Move to subject");
+            var moveTopic = new ToolStripMenuItem("Move to topic");
+            var pin = Item("Pin to Home", Keys.None, TogglePin);
             noteMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("Rename", Keys.None, () => { titleBox.Focus(); titleBox.SelectAll(); }, "F2"),
+                pin,
+                moveTopic,
                 move,
                 new ToolStripSeparator(),
                 Item("Self-test this note", Keys.None, OpenSelfTest),
@@ -490,6 +494,24 @@ namespace StudyNotes
                     mi.Click += (o, a) => MoveNote(curNote, target);
                     move.DropDownItems.Add(mi);
                 }
+                pin.Text = curNote.Pinned ? "Unpin from Home" : "Pin to Home";
+                moveTopic.DropDownItems.Clear();
+                var none = new ToolStripMenuItem("No topic") { Checked = curNote.TopicId == null };
+                none.Click += (o, a) => MoveNote(curNote, from, null);
+                moveTopic.DropDownItems.Add(none);
+                if (from != null && from.Topics.Count > 0) moveTopic.DropDownItems.Add(new ToolStripSeparator());
+                if (from != null)
+                    foreach (var t in from.Topics)
+                    {
+                        var topic = t;
+                        var mi = new ToolStripMenuItem(t.Name) { Checked = curNote.TopicId == t.Id };
+                        mi.Click += (o, a) => MoveNote(curNote, from, topic);
+                        moveTopic.DropDownItems.Add(mi);
+                    }
+                var nt = new ToolStripMenuItem("New topic...");
+                nt.Click += (o, a) => { var t = NewTopic(); if (t != null && curNote != null) MoveNote(curNote, data.SubjectOf(curNote), t); };
+                moveTopic.DropDownItems.Add(new ToolStripSeparator());
+                moveTopic.DropDownItems.Add(nt);
                 Theme.Apply(noteMenu);
             };
             subjectMenu.Opening += (s, e) => { if (curSubject == null) e.Cancel = true; };
@@ -567,7 +589,6 @@ namespace StudyNotes
             {
                 split.Panel1MinSize = 160;
                 split.SplitterDistance = (int)(270 * DeviceScale());
-                leftSplit.SplitterDistance = Math.Max(120, leftSplit.Height * 2 / 5);
             }
             catch { }
             ApplyAppearance();
@@ -581,8 +602,12 @@ namespace StudyNotes
             Note last = null;
             if (!string.IsNullOrEmpty(data.Settings.LastNoteId))
                 last = data.Subjects.SelectMany(s => s.Notes).FirstOrDefault(n => n.Id == data.Settings.LastNoteId);
-            if (last != null) SelectNote(last);
-            else if (data.Subjects.Count > 0) subjectList.SelectedIndex = 0;
+            if (last != null && !data.Settings.HomeOnStart) SelectNote(last);
+            else
+            {
+                if (last != null) { curSubject = data.SubjectOf(last); curTopic = curSubject == null ? null : curSubject.TopicOf(last); }
+                ShowHome(false);
+            }
 
             UpdateTimerUi();
             UpdateStatus();
@@ -652,43 +677,27 @@ namespace StudyNotes
 
         bool Filtering { get { return searchBox.Text.Trim().Length > 0 || tagBox.SelectedIndex > 0; } }
 
-        void RefreshSubjects()
+        /// Rebuilds the sidebar: the subject tree, or the matching notes while searching or filtering.
+        void RefreshNav()
         {
-            suppressSubjectEvent = true;
-            subjectList.BeginUpdate();
-            subjectList.Items.Clear();
-            foreach (var s in data.Subjects) subjectList.Items.Add(s);
-            subjectList.SelectedItem = curSubject;
-            subjectList.EndUpdate();
-            suppressSubjectEvent = false;
-        }
-
-        void RefreshNotes()
-        {
-            IEnumerable<Note> notes;
+            List<Note> results = null;
             if (Filtering)
             {
                 var words = searchBox.Text.Trim().ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                 string tag = tagBox.SelectedIndex > 0 ? ((string)tagBox.SelectedItem).Split(' ')[0].TrimStart('#') : null;
-                notes = data.Subjects.SelectMany(s => s.Notes).Where(n =>
+                results = data.Subjects.SelectMany(s => s.Notes).Where(n =>
                 {
                     string hay = (n.Title + "\n" + n.PlainText).ToLowerInvariant();
                     if (words.Any(w => !hay.Contains(w))) return false;
                     if (tag != null && !n.Tags().Contains(tag)) return false;
                     return true;
-                });
+                }).OrderByDescending(n => n.Modified).ToList();
             }
-            else notes = curSubject == null ? Enumerable.Empty<Note>() : curSubject.Notes;
-
-            var list = notes.OrderByDescending(n => n.Modified).ToList();
-            suppressNoteEvent = true;
-            noteList.BeginUpdate();
-            noteList.Items.Clear();
-            foreach (var n in list) noteList.Items.Add(n);
-            if (curNote != null && list.Contains(curNote)) noteList.SelectedItem = curNote;
-            noteList.EndUpdate();
-            suppressNoteEvent = false;
+            nav.Rebuild(data, results);
         }
+
+        void RefreshSubjects() { RefreshNav(); }
+        void RefreshNotes() { RefreshNav(); }
 
         void RefreshTags()
         {
@@ -709,139 +718,226 @@ namespace StudyNotes
             loading = false;
         }
 
-        void SubjectSelected(object sender, EventArgs e)
+        string EmptyText()
         {
-            if (suppressSubjectEvent) return;
-            SaveCurrent();
-            curSubject = subjectList.SelectedItem as Subject;
-            if (Filtering)
+            if (curTopic != null && curSubject != null)
             {
-                loading = true; searchBox.Text = ""; tagBox.SelectedIndex = 0; loading = false;
+                int c = curSubject.Notes.Count(n => n.TopicId == curTopic.Id);
+                return curTopic.Name + "\n\n" + (c == 0 ? "No notes in this topic yet." : c + (c == 1 ? " note" : " notes") + ". Pick one on the left.")
+                    + "\nPress Ctrl+N to add a note here.";
             }
-            RefreshNotes();
-            if (curNote == null || data.SubjectOf(curNote) != curSubject)
+            if (curSubject != null)
             {
-                if (noteList.Items.Count > 0) noteList.SelectedIndex = 0;
-                else LoadNote(null);
+                int c = curSubject.Notes.Count;
+                return curSubject.Name + "\n\n" + (c == 0 ? "No notes yet." : c + (c == 1 ? " note" : " notes") + ". Pick one on the left.")
+                    + "\nPress Ctrl+N to add a note, or right-click the subject to add a topic.";
             }
+            return "No note selected.\n\nCreate one with the + next to a subject, or press Ctrl+N.";
         }
 
-        void NoteSelected(object sender, EventArgs e)
+        bool OnHome { get { return home != null && home.Visible; } }
+
+        /// Shows the Home page in place of the editor.
+        void ShowHome(bool animate)
         {
-            if (suppressNoteEvent) return;
-            var n = noteList.SelectedItem as Note;
-            if (n == null || n == curNote) return;
             SaveCurrent();
-            var s = data.SubjectOf(n);
-            if (s != curSubject)
+            nav.ShowHome();
+            if (OnHome) return;
+            Action show = () =>
             {
-                curSubject = s;
-                suppressSubjectEvent = true; subjectList.SelectedItem = s; suppressSubjectEvent = false;
-            }
-            LoadNote(n);
+                LoadNote(null);
+                emptyHint.Visible = false;
+                home.Visible = true;     // it rebuilds itself when shown
+                home.BringToFront();
+            };
+            if (animate) Pages.Crossfade(this, show); else show();
+            home.Focus();
         }
 
+        /// A subject or topic was picked in the sidebar.
+        void ChooseSubject(Subject s, Topic t)
+        {
+            SaveCurrent();
+            curSubject = s;
+            curTopic = t;
+            Action show = () =>
+            {
+                if (home.Visible) home.Visible = false;
+                bool keep = curNote != null && data.SubjectOf(curNote) == s && (t == null || curNote.TopicId == t.Id);
+                if (!keep) LoadNote(null);
+            };
+            if (OnHome) Pages.Crossfade(this, show); else show();
+        }
+
+        void NoteChosen(Note n)
+        {
+            if (n == curNote && !OnHome) return;
+            SaveCurrent();
+            curSubject = data.SubjectOf(n);
+            curTopic = curSubject == null ? null : curSubject.TopicOf(n);
+            if (OnHome) Pages.Crossfade(this, () => LoadNote(n)); else LoadNote(n);
+        }
+
+        /// Opens a note from anywhere: opens its subject and topic in the sidebar and selects it.
         void SelectNote(Note n)
         {
             curSubject = data.SubjectOf(n);
-            suppressSubjectEvent = true; subjectList.SelectedItem = curSubject; suppressSubjectEvent = false;
+            curTopic = curSubject == null ? null : curSubject.TopicOf(n);
+            bool changed = false;
+            if (curSubject != null && curSubject.Collapsed) { curSubject.Collapsed = false; changed = true; }
+            if (curTopic != null && curTopic.Collapsed) { curTopic.Collapsed = false; changed = true; }
+            if (changed) Storage.Save(data);
             curNote = null;
-            RefreshNotes();
-            suppressNoteEvent = true; noteList.SelectedItem = n; suppressNoteEvent = false;
+            RefreshNav();
+            nav.ShowNote(n);
             LoadNote(n);
         }
 
-        void DrawSubject(object sender, DrawItemEventArgs e)
+        void ShowNavMenu(Point p)
         {
-            if (e.Index < 0 || e.Index >= subjectList.Items.Count) return;
-            var s = (Subject)subjectList.Items[e.Index];
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            var g = e.Graphics;
-            var r = e.Bounds;
-            float k = Theme.Scale(subjectList);
-            Color back = DrawRowBack(e, sel, e.Index == hoverSubject, subjectList);
+            var r = nav.Selected;
+            if (r == null || nav.IndexFromPoint(p) != nav.SelectedIndex) return;
+            var m = r.Kind == NavTree.Kind.Subject ? subjectMenu : r.Kind == NavTree.Kind.Topic ? topicMenu : r.Kind == NavTree.Kind.Note ? noteMenu : null;
+            if (m != null) m.Show(nav, p);
+        }
 
-            // colour dot
-            float dot = 9 * k;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(Theme.SubjectColor(s, e.Index)))
-                g.FillEllipse(b, r.Left + 18 * k, r.Top + (r.Height - dot) / 2f, dot, dot);
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+        void DeleteSelected()
+        {
+            var r = nav.Selected;
+            if (r == null) return;
+            if (r.Kind == NavTree.Kind.Subject) DeleteSubject();
+            else if (r.Kind == NavTree.Kind.Topic) DeleteTopic();
+            else if (r.Kind == NavTree.Kind.Note) DeleteNote();
+        }
 
-            var days = s.DaysToExam();
-            string right = s.Notes.Count.ToString();
-            Color rc = Theme.SubText;
-            if (days.HasValue && days.Value >= 0)
+        void RenameSelected()
+        {
+            var r = nav.Selected;
+            if (r == null) return;
+            if (r.Kind == NavTree.Kind.Subject) RenameSubject();
+            else if (r.Kind == NavTree.Kind.Topic) RenameTopic();
+            else if (r.Kind == NavTree.Kind.Note) { titleBox.Focus(); titleBox.SelectAll(); }
+        }
+
+        // ───────────────────────── topics ─────────────────────────
+
+        /// Asks for a name and adds a topic to the current subject. Returns it, or null.
+        Topic NewTopic()
+        {
+            if (curSubject == null) return null;
+            string name = InputDialog.Ask(this, "New topic", "Topic name (in " + curSubject.Name + "):");
+            if (name == null) return null;
+            SaveCurrent();
+            var t = new Topic { Name = name };
+            curSubject.Topics.Add(t);
+            curSubject.Collapsed = false;
+            Storage.Save(data);
+            RefreshNav();
+            nav.ShowTopic(t);
+            ChooseSubject(curSubject, t);
+            return t;
+        }
+
+        void RenameTopic()
+        {
+            if (curTopic == null) return;
+            string name = InputDialog.Ask(this, "Rename topic", "Topic name:", curTopic.Name);
+            if (name == null) return;
+            curTopic.Name = name;
+            SaveAll();
+            nav.Invalidate();
+            if (emptyHint.Visible) emptyHint.Text = EmptyText();
+        }
+
+        void DeleteTopic()
+        {
+            if (curSubject == null || curTopic == null) return;
+            var t = curTopic;
+            int count = curSubject.Notes.Count(n => n.TopicId == t.Id);
+            var r = Msg.Show(this, "Delete the topic \"" + t.Name + "\"?" + (count > 0 ? "\n\nIts " + count + " note" + (count == 1 ? "" : "s") + " will stay in " + curSubject.Name + ", outside any topic." : ""),
+                "Delete topic", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (r != DialogResult.Yes) return;
+            foreach (var n in curSubject.Notes) if (n.TopicId == t.Id) n.TopicId = null;
+            curSubject.Topics.Remove(t);
+            curTopic = null;
+            Storage.Save(data);
+            RefreshNav();
+            nav.ShowSubject(curSubject);
+            if (emptyHint.Visible) emptyHint.Text = EmptyText();
+        }
+
+        void MoveTopic(int dir)
+        {
+            if (curSubject == null || curTopic == null) return;
+            var list = curSubject.Topics;
+            int i = list.IndexOf(curTopic), j = i + dir;
+            if (i < 0 || j < 0 || j >= list.Count) return;
+            list.RemoveAt(i);
+            list.Insert(j, curTopic);
+            Storage.Save(data);
+            RefreshNav();
+        }
+
+        void MoveSubject(int dir)
+        {
+            if (curSubject == null) return;
+            int i = data.Subjects.IndexOf(curSubject), j = i + dir;
+            if (i < 0 || j < 0 || j >= data.Subjects.Count) return;
+            data.Subjects.RemoveAt(i);
+            data.Subjects.Insert(j, curSubject);
+            Storage.Save(data);
+            RefreshNav();
+        }
+
+        void TogglePin()
+        {
+            if (curNote == null) return;
+            curNote.Pinned = !curNote.Pinned;
+            Storage.Save(data);
+            nav.Invalidate();
+        }
+
+        // ───────────────────────── Home page host ─────────────────────────
+
+        AppData IHomeHost.Data { get { return data; } }
+
+        void IHomeHost.OpenNote(Note n)
+        {
+            SaveCurrent();
+            Pages.Crossfade(this, () => SelectNote(n));
+        }
+
+        void IHomeHost.OpenSubject(Subject s)
+        {
+            if (s.Collapsed) { s.Collapsed = false; Storage.Save(data); }
+            RefreshNav();
+            nav.ShowSubject(s);
+            ChooseSubject(s, null);
+        }
+
+        void IHomeHost.Command(string name)
+        {
+            switch (name)
             {
-                right = days.Value == 0 ? "exam today" : days.Value + "d to exam";
-                rc = days.Value <= 7 ? Theme.Bad : Theme.Accent;
+                case "newnote": NewNote(); break;
+                case "newsubject": NewSubject(); break;
+                case "review": Pages.Toggle(typeof(ReviewForm), () => OpenReview(null)); break;
+                case "quiz": Pages.Toggle(typeof(QuizForm), () => OpenQuiz(null)); break;
+                case "calendar": Pages.Toggle(typeof(CalendarForm), OpenCalendar); break;
+                case "stats": Pages.Toggle(typeof(StatsForm), OpenStats); break;
+                case "journal": Pages.Toggle(typeof(MistakeForm), OpenMistakes); break;
+                case "focus": if (!timerRunning) ToggleTimer(); break;
+                default:
+                    if (name.StartsWith("review:", StringComparison.Ordinal))
+                    {
+                        var s = data.Subjects.FirstOrDefault(x => x.Id == name.Substring(7));
+                        OpenReview(s);
+                    }
+                    break;
             }
-            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-            int rw = TextRenderer.MeasureText(g, right, fSmall, Size.Empty, flags).Width;
-            var rr = new Rectangle(r.Right - rw - (int)(16 * k), r.Top, rw, r.Height);
-            TextRenderer.DrawText(g, right, fSmall, rr, rc, back, flags);
-            int nx = r.Left + (int)(36 * k);
-            var nr = new Rectangle(nx, r.Top, rr.Left - nx - (int)(8 * k), r.Height);
-            TextRenderer.DrawText(g, s.Name, sel ? fSubjectSel : fSubject, nr, Theme.Text, back, flags | TextFormatFlags.EndEllipsis);
         }
 
-        void DrawNote(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= noteList.Items.Count) return;
-            var n = (Note)noteList.Items[e.Index];
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            var g = e.Graphics;
-            var r = e.Bounds;
-            float k = Theme.Scale(noteList);
-            Color back = DrawRowBack(e, sel, e.Index == hoverNote, noteList);
-            DateTime m;
-            string when = DateTime.TryParse(n.Modified, out m) ? (m.Date == DateTime.Today ? m.ToString("h:mm tt") : m.ToString("d MMM")) : "";
-            var s = data.SubjectOf(n);
-            if (Filtering && s != null) when = s.Name + "  ·  " + when;
-
-            int x = r.Left + (int)(18 * k), w = r.Width - (int)(34 * k);
-            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            if (data.Settings.HidePreviews)
-            {
-                int ww = TextRenderer.MeasureText(g, when, fSmall, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
-                TextRenderer.DrawText(g, when, fSmall, new Rectangle(r.Right - ww - (int)(16 * k), r.Top, ww, r.Height), Theme.SubText, back, flags | TextFormatFlags.VerticalCenter);
-                TextRenderer.DrawText(g, n.Title, fNoteTitle, new Rectangle(x, r.Top, w - ww - (int)(10 * k), r.Height), Theme.Text, back, flags | TextFormatFlags.VerticalCenter);
-                return;
-            }
-            string preview = (n.PlainText ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
-            if (preview.Length > 160) preview = preview.Substring(0, 160);
-            int th = fNoteTitle.Height, ph = fNotePreview.Height;
-            int top = r.Top + (r.Height - th - ph - (int)(3 * k)) / 2;
-            TextRenderer.DrawText(g, n.Title, fNoteTitle, new Rectangle(x, top, w, th), Theme.Text, back, flags);
-            int y2 = top + th + (int)(3 * k);
-            int ww2 = TextRenderer.MeasureText(g, when, fNotePreview, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
-            TextRenderer.DrawText(g, when, fNotePreview, new Rectangle(x, y2, ww2, ph), Theme.Accent, back, flags);
-            if (preview.Length > 0)
-                TextRenderer.DrawText(g, preview, fNotePreview, new Rectangle(x + ww2 + (int)(8 * k), y2, w - ww2 - (int)(8 * k), ph), Theme.SubText, back, flags);
-        }
-
-        Color DrawRowBack(DrawItemEventArgs e, bool sel, bool hover, ListBox lb)
-        {
-            var g = e.Graphics;
-            float k = Theme.Scale(lb);
-            using (var b = new SolidBrush(Theme.Sidebar)) g.FillRectangle(b, e.Bounds);
-            if (!sel && !hover) return Theme.Sidebar;
-            var rr = new RectangleF(e.Bounds.Left + 8 * k, e.Bounds.Top + 2 * k, e.Bounds.Width - 16 * k, e.Bounds.Height - 4 * k);
-            Color c = sel ? Theme.Selection : Theme.HoverOn(Theme.Sidebar);
-            Theme.FillRound(g, rr, Theme.Radius(lb), c);
-            if (sel) Theme.FillRound(g, new RectangleF(rr.Left, rr.Top + rr.Height * 0.28f, 3 * k, rr.Height * 0.44f), 1.5f * k, Theme.Accent);
-            return c;
-        }
-
-        void SetHover(ListBox lb, ref int cur, int idx)
-        {
-            if (idx >= lb.Items.Count) idx = -1;
-            if (idx == cur) return;
-            int old = cur;
-            cur = idx;
-            if (old >= 0 && old < lb.Items.Count) lb.Invalidate(lb.GetItemRectangle(old));
-            if (idx >= 0) lb.Invalidate(lb.GetItemRectangle(idx));
-        }
+        void IHomeHost.SaveData() { Storage.Save(data); }
 
         // ───────────────────────── notes / subjects ─────────────────────────
 
@@ -851,8 +947,10 @@ namespace StudyNotes
             ClearCommentShade();
             curNote = n;
             bool has = n != null;
+            if (has && home.Visible) home.Visible = false;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
-            emptyHint.Visible = !has;
+            emptyHint.Visible = !has && !home.Visible;
+            if (!has) emptyHint.Text = EmptyText();
             if (has)
             {
                 titleBox.Text = n.Title;
@@ -898,7 +996,8 @@ namespace StudyNotes
             data.Today().NotesEdited++;
             Storage.Save(data);
             UpdateMeta();
-            noteList.Invalidate();
+            nav.Invalidate();
+            if (home.Visible) home.RefreshAll();
             RefreshTags();
             UpdateStatus();
         }
@@ -918,7 +1017,8 @@ namespace StudyNotes
             int cards = s == null ? 0 : Cards.Of(s, curNote).Count;
             var tags = curNote.Tags().Distinct().Select(t => "#" + t).ToList();
             var parts = new List<string>();
-            if (s != null) parts.Add(s.Name);
+            var topic = s == null ? null : s.TopicOf(curNote);
+            if (s != null) parts.Add(topic != null ? s.Name + "  \u203A  " + topic.Name : s.Name);
             parts.Add("Edited " + when);
             if (cards > 0) parts.Add(cards + " flashcard" + (cards == 1 ? "" : "s"));
             if (tags.Count > 0) parts.Add(string.Join(" ", tags));
@@ -933,10 +1033,9 @@ namespace StudyNotes
             var s = new Subject { Name = name };
             data.Subjects.Add(s);
             SaveAll();
-            curSubject = s;
-            RefreshSubjects();
-            subjectList.SelectedItem = s;
-            SubjectSelected(null, EventArgs.Empty);
+            RefreshNav();
+            nav.ShowSubject(s);
+            ChooseSubject(s, null);
         }
 
         void NewNote()
@@ -946,14 +1045,14 @@ namespace StudyNotes
             {
                 if (data.Subjects.Count == 0) { data.Subjects.Add(new Subject { Name = "General" }); }
                 curSubject = data.Subjects[0];
-                RefreshSubjects();
+                curTopic = null;
             }
             if (Filtering) { loading = true; searchBox.Text = ""; tagBox.SelectedIndex = 0; loading = false; }
             var n = new Note { Title = "Untitled note", PlainText = "" };
+            if (curTopic != null && curSubject.Topics.Contains(curTopic)) n.TopicId = curTopic.Id;
             curSubject.Notes.Add(n);
             Storage.Save(data);
-            SelectNote(n);
-            subjectList.Invalidate();
+            if (home.Visible) Pages.Crossfade(this, () => SelectNote(n)); else SelectNote(n);
             titleBox.Focus();
             titleBox.SelectAll();
         }
@@ -965,7 +1064,7 @@ namespace StudyNotes
             if (name == null) return;
             curSubject.Name = name;
             SaveAll();
-            subjectList.Invalidate();
+            nav.Invalidate();
             UpdateMeta();
         }
 
@@ -979,7 +1078,7 @@ namespace StudyNotes
                 d.Subject.SyncExamDate();
             }
             SaveAll();
-            subjectList.Invalidate();
+            nav.Invalidate();
             UpdateStatus();
         }
 
@@ -1005,7 +1104,7 @@ namespace StudyNotes
                 int n = d.AddChosen();
                 if (n == 0) return;
                 SaveAll();
-                subjectList.Invalidate();
+                nav.Invalidate();
                 if (Msg.Show(this, "Added " + n + (n == 1 ? " date" : " dates") + ". Open the calendar to see them?", "Import dates", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenCalendar();
             }
@@ -1094,9 +1193,10 @@ namespace StudyNotes
             data.Fix();
             Storage.Save(data);
             if (Filtering) { loading = true; searchBox.Text = ""; tagBox.SelectedIndex = 0; loading = false; }
-            curSubject = data.Subjects.FirstOrDefault();
-            RefreshSubjects();
-            SubjectSelected(null, EventArgs.Empty);
+            curSubject = null;
+            curTopic = null;
+            RefreshNav();
+            ShowHome(false);
             RefreshTags();
             UpdateStatus();
             Msg.Show(this, "Restored " + Summary(data) + ".", "Restored", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1106,7 +1206,7 @@ namespace StudyNotes
         {
             SaveCurrent();
             using (var f = new CalendarForm(data, SaveAll, s => OpenReview(s))) f.ShowInApp(this);
-            subjectList.Invalidate();
+            nav.Invalidate();
             UpdateStatus();
         }
 
@@ -1119,12 +1219,12 @@ namespace StudyNotes
             if (r != DialogResult.Yes) return;
             if (curNote != null && curSubject.Notes.Contains(curNote)) { dirty = false; LoadNote(null); }
             data.Subjects.Remove(curSubject);
-            curSubject = data.Subjects.FirstOrDefault();
+            curSubject = null;
+            curTopic = null;
             Storage.Save(data);
-            RefreshSubjects();
-            RefreshNotes();
-            if (noteList.Items.Count > 0) noteList.SelectedIndex = 0; else LoadNote(null);
+            RefreshNav();
             RefreshTags();
+            ShowHome(true);
             UpdateStatus();
         }
 
@@ -1135,28 +1235,32 @@ namespace StudyNotes
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
             if (r != DialogResult.Yes) return;
             var s = data.SubjectOf(curNote);
-            int idx = noteList.SelectedIndex;
+            int idx = nav.SelectedIndex;
             if (s != null) s.Notes.Remove(curNote);
             dirty = false;
             LoadNote(null);
             Storage.Save(data);
-            RefreshNotes();
-            if (noteList.Items.Count > 0) noteList.SelectedIndex = Math.Max(0, Math.Min(idx, noteList.Items.Count - 1));
-            subjectList.Invalidate();
+            RefreshNav();
+            // open the note that took its place in the sidebar, or the one above it
+            var near = nav.NoteNear(idx, s);
+            if (near != null) SelectNote(near);
+            else if (curTopic != null) nav.ShowTopic(curTopic);
+            else if (s != null) nav.ShowSubject(s);
             RefreshTags();
             UpdateStatus();
         }
 
-        void MoveNote(Note n, Subject target)
+        void MoveNote(Note n, Subject target, Topic topic = null)
         {
             SaveCurrent();
             var from = data.SubjectOf(n);
-            if (from == null || from == target) return;
-            from.Notes.Remove(n);
-            target.Notes.Add(n);
+            if (from == null || target == null) return;
+            string tid = topic == null ? null : topic.Id;
+            if (from == target && n.TopicId == tid) return;
+            if (from != target) { from.Notes.Remove(n); target.Notes.Add(n); }
+            n.TopicId = tid;
             Storage.Save(data);
             SelectNote(n);
-            subjectList.Invalidate();
             UpdateMeta();
         }
 
@@ -1882,10 +1986,11 @@ namespace StudyNotes
             Theme.Apply(this);
             Theme.Apply(subjectMenu);
             Theme.Apply(noteMenu);
+            Theme.Apply(topicMenu);
             if (quickDrop != null) { quickDrop.BackColor = Theme.DropBack; quickDrop.Renderer = tools.Renderer; quickPanel.Refresh(); }
             LoadNote(curNote);
             LayoutEditor();
-            subjectList.Invalidate(); noteList.Invalidate();
+            nav.Invalidate();
             UpdateTimerUi();
             UpdateStatus();
         }
@@ -1931,9 +2036,11 @@ namespace StudyNotes
         void ApplyDensity()
         {
             float k = Theme.Scale(this), d = Theme.DensityFactor;
-            subjectList.ItemHeight = Math.Min(255, (int)(fSubject.Height * 2.3f * d));
-            noteList.ItemHeight = Math.Min(255, (int)(fNoteTitle.Height * (data.Settings.HidePreviews ? 2.3f : 3.5f) * d));
-            subjectHeader.Height = noteHeader.Height = (int)(36 * k * Math.Max(0.9f, d));
+            nav.SubjectFont = fSubject; nav.SubjectBold = fSubjectSel; nav.Small = fSmall;
+            nav.NoteTitle = fNoteTitle; nav.NotePreview = fNotePreview;
+            nav.Density = d;
+            nav.Previews = !data.Settings.HidePreviews;
+            RefreshNav();   // rows are measured when they're added
             tools.Padding = new Padding((int)(8 * k), (int)(4 * k * d), (int)(8 * k), (int)(4 * k * d));
             searchBox.Width = (int)(190 * k);
             tagBox.Size = new Size((int)(130 * k), (int)(30 * k * d));
@@ -2080,7 +2187,7 @@ namespace StudyNotes
             if (curSubject == null) return;
             curSubject.Color = hex;
             SaveAll();
-            subjectList.Invalidate();
+            nav.Invalidate();
         }
 
         // ───────────────────────── status bar ─────────────────────────
@@ -2149,7 +2256,7 @@ namespace StudyNotes
                 UpdateTimerUi();
             }
             // refresh day-dependent info just after midnight
-            if (DateTime.Now.Second == 0 && DateTime.Now.Minute == 0 && DateTime.Now.Hour == 0) { UpdateStatus(); subjectList.Invalidate(); }
+            if (DateTime.Now.Second == 0 && DateTime.Now.Minute == 0 && DateTime.Now.Hour == 0) { UpdateStatus(); nav.Invalidate(); }
         }
 
         void EndPhase(bool skipped)
@@ -2256,7 +2363,9 @@ namespace StudyNotes
         const string WelcomeText =
 @"This note shows you around. Edit it, or delete it when you're done (right-click it in the list).
 ## Writing notes
-- Make a subject for each class with the + next to SUBJECTS, then add notes with the + next to NOTES (Ctrl+N).
+- Make a subject for each class with the + next to SUBJECTS. Point at a subject and click its + to add a note (Ctrl+N).
+- Right-click a subject to add topics, then drag notes onto a topic to file them. Click a subject's arrow to open or close it.
+- Home (at the top of the list) shows what's due, coming up and recent. Click Customize on it to choose and arrange its cards.
 - Use the toolbar for headings, bold, bullet lists, text colours, highlighting and comments. The arrow next to Text colour or Highlight picks another colour.
 - Everything saves automatically as you type.
 - Add tags anywhere, like #exam or #confusing, then filter by tag using the box at the top right.
@@ -2281,8 +2390,10 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
   Ctrl+N              New note
   Ctrl+Shift+N        New subject
   Ctrl+F              Search all notes (Esc clears)
-  F2                  Rename the selected note or subject
-  Delete              Delete the selected note or subject (asks first)
+  Alt+Home            Home
+  F2                  Rename the selected note, topic or subject
+  Delete              Delete the selected note, topic or subject (asks first)
+  Left / Right        Close / open the selected subject or topic
   Ctrl+E              Export note to PDF, RTF or text
 
 FORMATTING
