@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyVersion("1.6.0.0")]
 [assembly: AssemblyFileVersion("1.6.0.0")]
 // The version people see. A beta looks like "1.2.0-beta.1" and then only updates to newer betas.
-[assembly: AssemblyInformationalVersion("1.6.0-beta.2")]
+[assembly: AssemblyInformationalVersion("1.6.0-beta.3")]
 
 namespace StudyNotes
 {
@@ -49,8 +49,25 @@ namespace StudyNotes
 
         public static void Report(Exception ex)
         {
-            MessageBox.Show("Something went wrong:\n\n" + ex.Message + "\n\nYour notes are saved automatically, so you can keep going.",
+            string log = Log(ex);
+            MessageBox.Show("Something went wrong:\n\n" + ex.Message + "\n\nYour notes are saved automatically, so you can keep going." +
+                (log != null ? "\n\nThe details are in " + log + " (File > Open data folder)." : ""),
                 "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// Appends the error, with where it happened, to errors.log in the data folder (kept small).
+        static string Log(Exception ex)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(Storage.Folder);
+                string path = System.IO.Path.Combine(Storage.Folder, "errors.log");
+                if (System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 200000) System.IO.File.Delete(path);
+                System.IO.File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  Study Notes " +
+                    Updater.VersionText(Updater.CurrentVersion) + "\r\n" + ex + "\r\n\r\n");
+                return path;
+            }
+            catch { return null; }
         }
     }
 }

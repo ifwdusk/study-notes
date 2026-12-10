@@ -104,7 +104,16 @@ namespace StudyNotes
                 if (f.ActiveControl != null) f.ActiveControl.Select();
                 else f.SelectNextControl(null, true, true, true, true);
             }
-            if (!shown && onShown != null) { shown = true; try { onShown.Invoke(f, new object[] { EventArgs.Empty }); } catch { } }
+            // Windows Forms raises Shown itself, but later (posted to the form). Raise it only if it
+            // still hasn't happened once that has had its turn: raising it twice ran Shown handlers
+            // twice (the updater started two downloads of the same file).
+            f.BeginInvoke((Action)(() =>
+            {
+                if (shown || f.IsDisposed || onShown == null) return;
+                shown = true;
+                try { onShown.Invoke(f, new object[] { EventArgs.Empty }); }
+                catch (TargetInvocationException ex) { Program.Report(ex.InnerException ?? ex); }
+            }));
 
             if (curtain != null)
             {

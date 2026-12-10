@@ -356,25 +356,30 @@ namespace StudyNotes
             ResumeLayout(false);
         }
 
+        bool started;
+
         void Start()
         {
+            if (started) return;   // one download, however often Shown is raised
+            started = true;
             if (!Updater.IsTrustedDownload(asset.Url)) { Fail("The download link isn't a GitHub address, so it was not used."); return; }
             string dir = Path.Combine(Path.GetTempPath(), "StudyNotes-update");
             try { Directory.CreateDirectory(dir); } catch (Exception ex) { Fail(ex.Message); return; }
             string path = Path.Combine(dir, Path.GetFileName(asset.Name));
             try { if (File.Exists(path)) File.Delete(path); } catch { }
 
-            client = new WebClient();
-            client.Headers[HttpRequestHeader.UserAgent] = "StudyNotes-Updater";
-            client.DownloadProgressChanged += (s, e) =>
+            var wc = client = new WebClient();
+            wc.Headers[HttpRequestHeader.UserAgent] = "StudyNotes-Updater";
+            wc.DownloadProgressChanged += (s, e) =>
             {
                 long total = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : asset.Size;
                 if (total > 0) bar.Value = (int)Math.Min(100, e.BytesReceived * 100 / total);
                 status.Text = string.Format("Downloading {0}... {1:0.0} of {2:0.0} MB", asset.Name, e.BytesReceived / 1048576.0, total / 1048576.0);
             };
-            client.DownloadFileCompleted += (s, e) =>
+            wc.DownloadFileCompleted += (s, e) =>
             {
-                client.Dispose(); client = null;
+                wc.Dispose();
+                if (client == wc) client = null;
                 if (e.Cancelled) { TryDelete(path); DialogResult = DialogResult.Cancel; return; }
                 if (e.Error != null) { TryDelete(path); Fail(e.Error.Message); return; }
                 string problem = Verify(path);
@@ -382,7 +387,7 @@ namespace StudyNotes
                 FilePath = path;
                 DialogResult = DialogResult.OK;
             };
-            client.DownloadFileAsync(new Uri(asset.Url), path);
+            wc.DownloadFileAsync(new Uri(asset.Url), path);
         }
 
         string Verify(string path)
