@@ -52,7 +52,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Stable builds check `/releases/latest`, which never returns pre-releases.
   - Beta builds list releases and take the highest beta pre-release.
   - Betas never move to stable on their own.
-- Downloads live only as GitHub release assets (StudyNotes.exe and StudyNotes-X.zip). The repo
+- Asset names: stable is StudyNotes.exe and StudyNotes-1.2.zip; beta is StudyNotes-1.2-BETA-1.exe
+  and StudyNotes-1.2-BETA-1.zip. The updater takes the first .exe asset of any name and installs
+  it under the running exe's own file name, so keep exactly one .exe per release.
+- Downloads live only as GitHub release assets. The repo
   holds no binaries; the old downloads/ folder was removed in Dec 2026 and README links to Releases.
 - The updater checks the download's SHA-256 against the release asset's `digest`. If you replace an
   asset, upload the new file itself (`gh release upload --clobber`) so GitHub recomputes the digest.
