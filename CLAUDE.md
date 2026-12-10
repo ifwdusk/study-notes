@@ -1,0 +1,80 @@
+# Study Notes: notes for Claude
+
+The owner works across several computers. Keep this file current: when you learn something
+non-obvious about the project, or the release state changes, update this file and commit it.
+Machine-local Claude memory does not follow them to other computers.
+
+## What it is
+A Windows note-taking app for studying: C# WinForms on .NET Framework 4.8, a single .exe, no
+dependencies. Repo: https://github.com/ifwdusk/study-notes (GitHub account `ifwdusk`).
+Notes are stored in `%AppData%\StudyNotes\data.json`.
+
+## Build
+- With the .NET SDK: `dotnet build -c Release`, which outputs `bin/Release/net48/StudyNotes.exe`.
+- Without the SDK: `powershell -ExecutionPolicy Bypass -File build.ps1`, which outputs `out/StudyNotes.exe`.
+  It uses Roslyn csc from Visual Studio Build Tools, found through vswhere.
+- **C# 7.3 only** (net48). Don't use switch expressions, `??=`, target-typed `new()`, records, or
+  `using` declarations.
+- The build must have 0 warnings.
+
+## Code layout (src/)
+| File | What it holds |
+|---|---|
+| Program.cs | Assembly version attributes, Main, single-instance mutex, `--after-update` |
+| Model.cs | Data classes, Settings, Storage (honours the `STUDYNOTES_DATA` env var) |
+| MainForm.cs | Main window, toolbar, lists, editor |
+| Theme.cs | Palettes, accents, fonts, icon glyphs, custom renderer, dark title bar and scrollbars |
+| Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
+| Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
+| Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
+
+## Rules that are easy to break
+- **Notes are stored in canonical RTF**: text colour (30,30,30), highlight (255,236,139), white
+  background, Segoe UI. `Theme.ToDisplayRtf` maps them to the current theme on load, and
+  `Theme.ToStoredRtf` maps them back on save. Never save display colours or fonts.
+- **Settings use DataContract**, which skips field initializers. A new setting must treat
+  null, 0 or false as "use the default". Migrations go in `Settings.Fix()`.
+- **Fonts**: use `Theme.UiFont(size)`, never `new Font("Segoe UI", ...)`.
+- **DPI**: the app is system-DPI aware. `Control.DeviceDpi` reports 96, so scale manually with
+  `Theme.Scale()`.
+
+## Versions and releases
+- The version lives in src/Program.cs:
+  - AssemblyVersion and AssemblyFileVersion use the form "1.2.0.0".
+  - AssemblyInformationalVersion uses "1.2.0" for stable or "1.2.0-beta.1" for a beta.
+  - publish.ps1 sets all three.
+- Tags are `v1.2` for stable and `v1.2-beta.1` for a beta. Betas are GitHub **pre-releases**.
+- Update channels:
+  - Stable builds check `/releases/latest`, which never returns pre-releases.
+  - Beta builds list releases and take the highest beta pre-release.
+  - Betas never move to stable on their own.
+- The updater checks the download's SHA-256 against the release asset's `digest`. Never replace a
+  release asset without also making sure the matching exe in downloads/ is identical.
+- Publish:
+  - Stable: `powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.3 -NotesFile notes.md`
+  - Beta: add `-Beta N`.
+  - Optional: `-CommitMessage "..."` (end it with the Co-Authored-By trailer).
+  - The script builds, copies the exe and a zip to `downloads/vX` or `downloads/beta/vX-beta.N`,
+    regenerates downloads/README.md, commits, pushes and runs `gh release create`.
+  - `-DownloadsOnly` only regenerates the download page.
+  - Write release notes to a temp file, not into the repo.
+- PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
+
+## Release state (update after every release)
+- Latest stable: **v1.1**. Its tag points at 3f66f06, the commit its exe was built from.
+- Latest beta: **v1.2-beta.1**. It contains the themes and customization work.
+- Program.cs currently says 1.2.0-beta.1.
+
+## Testing safely
+- **Never touch the real `%AppData%\StudyNotes`.** Set `STUDYNOTES_DATA=<temp folder>` before
+  launching the exe to use a test data folder.
+- `tools/setsettings.py <data.json> key=value ...` edits settings. Use it rather than PowerShell's
+  ConvertTo-Json, which corrupts the file.
+- `tools/shot.ps1 -Exe <exe> -Data <folder> -Out <png>` launches the app, takes a screenshot
+  and closes it without saving.
+  - `-Keys` sends keystrokes, but only while a Study Notes window is in front.
+  - Always guard scripted keys and clicks this way, so they can't land in another app.
+- UI Automation can't click the flat WinForms buttons. Use keyboard input (Tab, Space, Enter) instead.
+- To test the updater, run a copy with a lower version from a temp folder. Never run it from the repo.
+- To test version logic, compile a small console program with csc and reference
+  `StudyNotes.exe`. `Updater` and `AppVersion` are public.
