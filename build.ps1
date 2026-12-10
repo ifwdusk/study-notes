@@ -1,0 +1,22 @@
+# Builds StudyNotes.exe into .\out using the C# compiler from Visual Studio
+# (Build Tools) and the .NET Framework 4.8 already on Windows.
+# No .NET SDK needed. Usage:  powershell -ExecutionPolicy Bypass -File build.ps1
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$csc = $null
+if (Test-Path $vswhere) {
+  foreach ($vs in (& $vswhere -all -prerelease -products * -property installationPath)) {
+    $c = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+    if (Test-Path $c) { $csc = $c; break }
+  }
+}
+if (-not $csc) { throw 'csc.exe not found. Install Visual Studio Build Tools, or the .NET SDK and run: dotnet build -c Release' }
+$fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+New-Item -ItemType Directory -Force out | Out-Null
+& $csc -nologo -target:winexe -optimize+ -langversion:7.3 -codepage:65001 -nostdlib -noconfig "-lib:$fw" `
+  -r:mscorlib.dll -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll `
+  -r:System.Runtime.Serialization.dll -r:System.Xml.dll `
+  -win32icon:app.ico -out:out\StudyNotes.exe (Get-ChildItem src\*.cs).FullName
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host 'Built out\StudyNotes.exe'

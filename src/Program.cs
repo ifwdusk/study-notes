@@ -1,0 +1,49 @@
+using System;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Study Notes")]
+[assembly: AssemblyProduct("Study Notes")]
+[assembly: AssemblyDescription("Note taking and study app")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+
+namespace StudyNotes
+{
+    static class Program
+    {
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        static void Main(string[] args)
+        {
+            bool afterUpdate = Array.IndexOf(args, "--after-update") >= 0;
+            bool created;
+            using (var mutex = new Mutex(true, "StudyNotes_SingleInstance_7f3a", out created))
+            {
+                // After an update the old copy may still be closing: wait for it.
+                if (!created && afterUpdate)
+                {
+                    try { created = mutex.WaitOne(15000); }
+                    catch (AbandonedMutexException) { created = true; }
+                }
+                if (afterUpdate) Updater.CleanupAfterUpdate();
+                if (!created)
+                {
+                    MessageBox.Show("Study Notes is already open.", "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                try { if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware(); } catch { }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += (s, e) =>
+                    MessageBox.Show("Something went wrong:\n\n" + e.Exception.Message + "\n\nYour notes are saved automatically, so you can keep going.",
+                        "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Application.Run(new MainForm());
+            }
+        }
+    }
+}
