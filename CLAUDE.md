@@ -100,7 +100,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   still read its fields. While `Pages.Busy`, the covered main controls are hidden and menu commands
   are ignored (pass `duringPages: true` to `Item` to allow one; the Pomodoro ones are). Closing the
   app with pages open closes them first (`Pages.DeferClose`). A page's form keeps its own MinimumSize
-  (less caption and borders); below it the page scrolls.
+  (less caption and borders); below it the page scrolls. Windows Forms raises Shown for a hosted
+  form by itself (posted), so ShowInApp raises it only as a fallback after that; raising it twice
+  made the updater download twice and crash (fixed in 1.6 beta 3). Shown handlers should still be safe to repeat.
+- Unhandled errors go to `Program.Report`, which also appends the stack trace to `errors.log` in the
+  data folder. Ask the owner for that file when they report an error.
 - **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)
   snapshots. Off only via `Settings.NoAnimations` (Customize). Windows' "Animation effects" setting is
   deliberately ignored: it's off on the owner's PC and they asked for animations.
@@ -154,12 +158,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.5** (tabbed Stats: Mastery heatmap, Time of day, Exam readiness; mistake journal).
-- Latest beta: **v1.6-beta.2**. Beta 1: every window opens inside the main window as a page or card,
+- Latest beta: **v1.6-beta.3** (fixes the error when updating; logs errors). Beta 1: every window opens inside the main window as a page or card,
   smooth animations, layout fixes for small windows, speed-ups, safer build/publish scripts. Beta 2:
   toolbar Study drop-down (Review, Quiz, Self-test, insert flashcard, hide), press a page's button
   again to close it, animated rounded drop-downs, TagPicker tag filter. The README's beta link
   points at it.
-- Program.cs currently says 1.6.0-beta.2.
+- Program.cs currently says 1.6.0-beta.3.
 - Next: stable 1.6 when the owner says so (add a README feature line for pages and animations then).
 
 ## Roadmap (agreed Dec 2026, revised the same day)
