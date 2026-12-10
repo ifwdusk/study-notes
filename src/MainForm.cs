@@ -36,7 +36,7 @@ namespace StudyNotes
         MenuStrip menu;
         ToolStrip tools;
         ToolStripTextBox searchBox;
-        ToolStripComboBox tagBox;
+        TagPicker tagBox;
         ListBox subjectList, noteList;
         TextBox titleBox;
         Label metaLabel, emptyHint;
@@ -105,12 +105,18 @@ namespace StudyNotes
 
         // Menu commands are ignored while a page is open (the menu is hidden then, but its
         // shortcuts still arrive), except the Pomodoro ones, since the timer stays in view.
-        ToolStripMenuItem Item(string text, Keys keys, Action act, string keyText = null, bool duringPages = false)
+        // A command that opens a page (`page` is its form type) closes that page when it's already
+        // open, and switches to it from another page.
+        ToolStripMenuItem Item(string text, Keys keys, Action act, string keyText = null, bool duringPages = false, Type page = null)
         {
             var mi = new ToolStripMenuItem(text);
             if (keys != Keys.None) { try { mi.ShortcutKeys = keys; } catch { } }
             if (keyText != null) mi.ShortcutKeyDisplayString = keyText;
-            mi.Click += (s, e) => { if (duringPages || !Pages.Busy) act(); };
+            mi.Click += (s, e) =>
+            {
+                if (page != null) Pages.Toggle(page, act);
+                else if (duringPages || !Pages.Busy) act();
+            };
             return mi;
         }
 
@@ -155,17 +161,17 @@ namespace StudyNotes
             var study = new ToolStripMenuItem("&Study");
             study.DropDownItems.AddRange(new ToolStripItem[]
             {
-                Item("Review flashcards", Keys.Control | Keys.R, () => OpenReview(null)),
-                Item("Quiz", Keys.Control | Keys.Q, () => OpenQuiz(null)),
-                Item("Self-test this note", Keys.Control | Keys.T, OpenSelfTest),
+                Item("Review flashcards", Keys.Control | Keys.R, () => OpenReview(null), null, false, typeof(ReviewForm)),
+                Item("Quiz", Keys.Control | Keys.Q, () => OpenQuiz(null), null, false, typeof(QuizForm)),
+                Item("Self-test this note", Keys.Control | Keys.T, OpenSelfTest, null, false, typeof(SelfTestForm)),
                 new ToolStripSeparator(),
                 Item("Start / pause Pomodoro", Keys.F5, ToggleTimer, null, true),
                 Item("Reset Pomodoro", Keys.Shift | Keys.F5, ResetTimer, null, true),
                 Item("Pomodoro settings...", Keys.None, PomodoroSettings),
                 new ToolStripSeparator(),
-                Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats),
-                Item("Mistake journal", Keys.Control | Keys.Shift | Keys.J, OpenMistakes),
-                Item("Calendar and study plan", Keys.Control | Keys.Shift | Keys.D, OpenCalendar),
+                Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats, null, false, typeof(StatsForm)),
+                Item("Mistake journal", Keys.Control | Keys.Shift | Keys.J, OpenMistakes, null, false, typeof(MistakeForm)),
+                Item("Calendar and study plan", Keys.Control | Keys.Shift | Keys.D, OpenCalendar, null, false, typeof(CalendarForm)),
             });
             var view = new ToolStripMenuItem("&View");
             darkItem = Item("Dark mode", Keys.Control | Keys.D, ToggleDark);
@@ -185,7 +191,7 @@ namespace StudyNotes
             };
             view.DropDownItems.AddRange(new ToolStripItem[]
             {
-                Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,"),
+                Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,", false, typeof(AppearanceDialog)),
                 themeMenu,
                 darkItem,
                 new ToolStripSeparator(),
@@ -194,7 +200,7 @@ namespace StudyNotes
             var help = new ToolStripMenuItem("&Help");
             help.DropDownItems.AddRange(new ToolStripItem[]
             {
-                Item("Keyboard shortcuts", Keys.F1, () => ShowInfo("Keyboard shortcuts", ShortcutsText)),
+                Item("Keyboard shortcuts", Keys.F1, () => ShowInfo("Keyboard shortcuts", ShortcutsText), null, false, typeof(InfoDialog)),
                 Item("How flashcards work", Keys.None, () => ShowInfo("How flashcards work", FlashcardHelp)),
                 Item("Check for updates", Keys.None, () => CheckForUpdates(false)),
                 Item("About", Keys.None, () => ShowInfo("About " + AppName, AppName + " " + Updater.VersionText(Updater.CurrentVersion) + "\n\nA simple note-taking and study app.\n\nYour notes are saved automatically to:\n" + Storage.Folder + "\n\nA backup copy (data.backup.json) is kept in the same folder.")),
@@ -321,14 +327,10 @@ namespace StudyNotes
             tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
             tools.Items.Add(Tool("Picture", "Insert a picture (Ctrl+Shift+P). You can also paste or drag one in.", InsertPictureFromFile, FontStyle.Regular, "\uE8B9", "Picture", true));
-            tools.Items.Add(Tool("+ Flashcard", "Insert a  term :: answer  line (Ctrl+Shift+F)", InsertCardTemplate, FontStyle.Regular, "\uE710", "Flashcard"));
-            tools.Items.Add(Tool("Hide {{ }}", "Hide the selected words for self-test (Ctrl+Shift+B)", WrapCloze, FontStyle.Regular, "\uED1A", "Hide"));
             tools.Items.Add(new ToolStripSeparator());
-            tools.Items.Add(Tool("Review", "Review due flashcards (Ctrl+R)", () => OpenReview(null), FontStyle.Regular, "\uE7BE"));
-            tools.Items.Add(Tool("Quiz", "Quiz yourself (Ctrl+Q)", () => OpenQuiz(null), FontStyle.Regular, "\uE897"));
-            tools.Items.Add(Tool("Self-test", "Hide answers in this note and reveal them (Ctrl+T)", OpenSelfTest, FontStyle.Regular, "\uE890"));
+            tools.Items.Add(BuildStudyButton());
 
-            tagBox = new ToolStripComboBox { Alignment = ToolStripItemAlignment.Right, DropDownStyle = ComboBoxStyle.DropDownList, AutoSize = false, Width = 150, ToolTipText = "Filter by #tag" };
+            tagBox = new TagPicker { Alignment = ToolStripItemAlignment.Right, Width = 150, ToolTipText = "Filter by #tag" };
             tagBox.Items.Add("All tags");
             tagBox.SelectedIndex = 0;
             tagBox.SelectedIndexChanged += (s, e) => { if (!loading) { SaveCurrent(); RefreshNotes(); } };
@@ -503,13 +505,13 @@ namespace StudyNotes
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Tag = "panel", Margin = new Padding(0) };
             Func<Label> mk = () => new Label { AutoSize = true, Margin = new Padding(0, 9, 22, 0) };
             streakLabel = mk(); todayLabel = mk(); dueLabel = mk(); examLabel = mk();
-            dueLabel.Cursor = Cursors.Hand; dueLabel.Click += (s, e) => { if (!Pages.Busy) OpenReview(null); };
-            streakLabel.Cursor = Cursors.Hand; streakLabel.Click += (s, e) => { if (!Pages.Busy) OpenStats(); };
+            dueLabel.Cursor = Cursors.Hand; dueLabel.Click += (s, e) => Pages.Toggle(typeof(ReviewForm), () => OpenReview(null));
+            streakLabel.Cursor = Cursors.Hand; streakLabel.Click += (s, e) => Pages.Toggle(typeof(StatsForm), OpenStats);
             // the calendar is an icon at the far left; the streak opens the stats
             var calendar = Theme.HasIcons
                 ? new Label { Text = "\uE787", Font = new Font(Theme.IconFamily, 13f), AutoSize = true, Margin = new Padding(0, 7, 16, 0), Cursor = Cursors.Hand }
                 : new Label { Text = "Calendar", AutoSize = true, Margin = new Padding(0, 9, 22, 0), Cursor = Cursors.Hand };
-            calendar.Click += (s, e) => { if (!Pages.Busy) OpenCalendar(); };
+            calendar.Click += (s, e) => Pages.Toggle(typeof(CalendarForm), OpenCalendar);
             calendar.MouseEnter += (s, e) => calendar.ForeColor = Theme.Accent;
             calendar.MouseLeave += (s, e) => calendar.ForeColor = Theme.Text;
             left.Controls.AddRange(new Control[] { calendar, streakLabel, todayLabel, dueLabel, examLabel });
@@ -1934,7 +1936,7 @@ namespace StudyNotes
             subjectHeader.Height = noteHeader.Height = (int)(36 * k * Math.Max(0.9f, d));
             tools.Padding = new Padding((int)(8 * k), (int)(4 * k * d), (int)(8 * k), (int)(4 * k * d));
             searchBox.Width = (int)(190 * k);
-            tagBox.Width = (int)(130 * k);
+            tagBox.Size = new Size((int)(130 * k), (int)(30 * k * d));
             foreach (ToolStripItem it in tools.Items)
                 if (it is ToolStripButton || it is ToolStripDropDownButton || it is ToolStripSplitButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
         }
@@ -1977,6 +1979,48 @@ namespace StudyNotes
             SetEditorRect();
         }
 
+        /// The toolbar's Study button: flashcards, quiz and self-test in one drop-down.
+        ToolStripDropDownButton BuildStudyButton()
+        {
+            var btn = new ToolStripDropDownButton("Study")
+            {
+                ToolTipText = "Review flashcards, quiz yourself or self-test this note",
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                TextImageRelation = TextImageRelation.ImageBeforeText,
+            };
+            var glyphs = new Dictionary<ToolStripMenuItem, string>();
+            Func<string, string, string, Action, bool, ToolStripMenuItem> entry = (text, keys, glyph, act, edit) =>
+            {
+                var mi = new ToolStripMenuItem(text) { ShortcutKeyDisplayString = keys };
+                mi.Click += (s, e) => { act(); if (edit && curNote != null) editor.Focus(); };
+                glyphs[mi] = glyph;
+                return mi;
+            };
+            btn.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                entry("Review flashcards", "Ctrl+R", "\uE7BE", () => OpenReview(null), false),
+                entry("Quiz", "Ctrl+Q", "\uE897", () => OpenQuiz(null), false),
+                entry("Self-test this note", "Ctrl+T", "\uE890", OpenSelfTest, false),
+                new ToolStripSeparator(),
+                entry("Insert flashcard line  (term :: answer)", "Ctrl+Shift+F", "\uE710", InsertCardTemplate, true),
+                entry("Hide selection for self-test  {{ }}", "Ctrl+Shift+B", "\uED1A", WrapCloze, true),
+            });
+            // icons in the current text colour, redrawn each time so they follow the theme
+            btn.DropDownOpening += (s, e) =>
+            {
+                int px = (int)Math.Round(16 * Theme.Scale(this));
+                btn.DropDown.ImageScalingSize = new Size(px, px);
+                foreach (var kv in glyphs)
+                {
+                    var old = kv.Key.Image;
+                    kv.Key.Image = Theme.HasIcons ? Theme.Glyph(kv.Value, Theme.Text, px) : null;
+                    if (old != null) old.Dispose();
+                }
+            };
+            toolInfo[btn] = new ToolInfo { Glyph = "\uE7BE", Text = "Study", Short = "Study", Compact = false };
+            return btn;
+        }
+
         /// The toolbar's Theme button: a quick picker for theme, colours and text size.
         ToolStripDropDownButton BuildThemeButton()
         {
@@ -1995,6 +2039,7 @@ namespace StudyNotes
             quickDrop = new ToolStripDropDown { Padding = Padding.Empty, AutoClose = true, DropShadowEnabled = true };
             quickDrop.Items.Add(host);
             quickDrop.Opening += (s, e) => quickPanel.Refresh();
+            Theme.StylePopup(quickDrop);
             btn.DropDown = quickDrop;
             toolInfo[btn] = new ToolInfo { Glyph = "\uE790", Text = "Theme", Short = "Theme", Compact = false };
             return btn;

@@ -129,6 +129,7 @@ namespace StudyNotes
                     L.CloseAsked = false;
                     if (TryClose(f) || closingHost != null) break;
                     f.DialogResult = DialogResult.None;
+                    afterClose = null;   // it chose to stay open, so don't switch pages
                     continue;
                 }
                 if (closingHost != null && stack.Count > 0 && stack[stack.Count - 1] == L) { TryClose(f); break; }
@@ -188,11 +189,31 @@ namespace StudyNotes
             }
             if (before != null) before.Dispose();
 
+            if (stack.Count == 0 && afterClose != null)
+            {
+                var next = afterClose;
+                afterClose = null;
+                if (closingHost == null) main.BeginInvoke(next);
+            }
             if (stack.Count == 0 && closingHost != null)
             {
                 var m = closingHost;
                 m.BeginInvoke((Action)(() => { closingHost = null; m.Close(); }));
             }
+        }
+
+        static Action afterClose;   // a page to open once the current one has closed
+
+        /// For the buttons and shortcuts that open a page: opens it when nothing is open, closes it
+        /// when it's the page on top (press Calendar again to leave the Calendar), and from another
+        /// page goes straight to it. Does nothing while a question card is waiting for an answer.
+        public static void Toggle(Type page, Action open)
+        {
+            if (stack.Count == 0) { open(); return; }
+            var top = stack[stack.Count - 1];
+            if (top.Card || closingHost != null) return;
+            top.CloseAsked = true;
+            if (!page.IsInstanceOfType(top.Form) && stack.Count == 1) afterClose = open;
         }
 
         /// Called when the main window is asked to close while pages are open: closes them first

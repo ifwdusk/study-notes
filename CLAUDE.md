@@ -104,6 +104,14 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)
   snapshots. Off only via `Settings.NoAnimations` (Customize). Windows' "Animation effects" setting is
   deliberately ignored: it's off on the owner's PC and they asked for animations.
+- Commands that open a page go through `Pages.Toggle(typeof(Form), open)` (menu `Item(..., page:)`,
+  the Calendar icon, streak, cards-due label): pressing one again closes its page, and from another
+  page it switches straight there.
+- Drop-downs: `Theme.StylePopup(dropDown)` gives 8 px Windows 11 corners and a fade-and-slide (the
+  window is made layered with alpha 0 in Opening, faded in on Opened, then WS_EX_LAYERED is removed
+  so DWM rounds it again). Every themed menu gets it; a hand-made ToolStripDropDown must call it.
+- The toolbar tag filter is `TagPicker` (Theme.cs, a ToolStripDropDownButton drawn as a field with a
+  themed menu), not a combo box, so its list can be themed, rounded and animated.
 - Painting code gets fonts from `Theme.PaintFont(size, style)` (cached, never dispose them).
 - `Cards.Extract` reuses each note's parsed cards until its text or subject changes (`Cards.Of`);
   Card objects are shared between calls, so never modify one.

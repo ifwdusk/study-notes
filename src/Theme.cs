@@ -610,7 +610,7 @@ namespace StudyNotes
                 ThemeScrollbars(cb.ComboBox);
             }
             var mi = it as ToolStripDropDownItem;
-            if (mi is ToolStripMenuItem || mi is ToolStripSplitButton)
+            if (mi is ToolStripMenuItem || mi is ToolStripSplitButton || mi is ToolStripDropDownButton && mi.DropDown is ToolStripDropDownMenu)
             {
                 mi.DropDown.BackColor = DropBack;
                 mi.DropDown.Renderer = Renderer;
@@ -836,6 +836,7 @@ namespace StudyNotes
             protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
             {
                 var it = e.Item;
+                if (it is TagPicker) { DrawField(e.Graphics, (TagPicker)it); return; }
                 var dd = it as ToolStripDropDownItem;
                 bool open = dd != null && dd.DropDown.Visible;
                 if (!(it.Selected || it.Pressed || open) || !it.Enabled) return;
@@ -892,8 +893,27 @@ namespace StudyNotes
                 base.OnRenderArrow(e);
             }
 
+            // the tag filter looks like the search box next to it: a rounded field
+            static void DrawField(Graphics g, TagPicker it)
+            {
+                float s = Scale(null);
+                var owner = it.Owner;
+                float h = owner.Height - 9 * s;
+                var r = new RectangleF(0.5f, 4 * s - it.Bounds.Y, it.Width - 1.5f, h);
+                bool open = it.DropDown.Visible;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Round(r, Math.Max(3 * s, Math.Min(r.Height / 2, RadiusBase * s))))
+                {
+                    using (var br = new SolidBrush(it.Selected && !open ? HoverOn(Input) : Input)) g.FillPath(br, path);
+                    using (var pen = new Pen(open ? Accent : Border)) g.DrawPath(pen, path);
+                }
+                g.SmoothingMode = SmoothingMode.None;
+            }
+
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
+                var tp = e.Item as TagPicker;
+                if (tp != null) { e.TextColor = tp.SelectedIndex > 0 ? Text : SubText; base.OnRenderItemText(e); return; }
                 e.TextColor = e.Item.Enabled ? Text : Blend(SubText, DropBack, 0.7);
                 base.OnRenderItemText(e);
             }
@@ -986,14 +1006,99 @@ namespace StudyNotes
 
         static readonly HashSet<ToolStripDropDown> roundHooked = new HashSet<ToolStripDropDown>();
 
-        static void RoundDropDown(ToolStripDropDown d)
+        static void RoundDropDown(ToolStripDropDown d) { StylePopup(d); }
+
+        /// Rounded corners (Windows 11) and a short fade-and-slide when the drop-down opens.
+        public static void StylePopup(ToolStripDropDown d)
         {
             if (!roundHooked.Add(d)) return;
+            d.HandleCreated += (s, e) => Corners(d);
+            d.Opening += (s, e) =>
+            {
+                if (!Motion.On) return;
+                // start invisible; Opened fades it in
+                IntPtr h = d.Handle;
+                Corners(d);
+                SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x80000 /* WS_EX_LAYERED */);
+                SetLayeredWindowAttributes(h, 0, 0, 2 /* LWA_ALPHA */);
+                PopupFade.Pending.Add(d);
+            };
             d.Opened += (s, e) =>
             {
-                try { int pref = RadiusBase > 0 ? 3 : 1; DwmSetWindowAttribute(d.Handle, 33, ref pref, 4); } catch { }
+                Corners(d);
+                if (PopupFade.Pending.Remove(d)) PopupFade.Start(d);
             };
+            d.Closed += (s, e) => { PopupFade.Pending.Remove(d); PopupFade.Stop(d); };
+            d.Disposed += (s, e) => roundHooked.Remove(d);
         }
+
+        static void Corners(ToolStripDropDown d)
+        {
+            try { if (d.IsHandleCreated) { int pref = RadiusBase > 0 ? 2 : 1; DwmSetWindowAttribute(d.Handle, 33, ref pref, 4); } } catch { }
+        }
+
+        sealed class PopupFade
+        {
+            public static readonly HashSet<ToolStripDropDown> Pending = new HashSet<ToolStripDropDown>();
+            static readonly Dictionary<ToolStripDropDown, PopupFade> running = new Dictionary<ToolStripDropDown, PopupFade>();
+            const int Ms = 140;
+
+            ToolStripDropDown d;
+            Point final;
+            int offset;
+            System.Diagnostics.Stopwatch clock;
+            System.Windows.Forms.Timer timer;
+
+            public static void Start(ToolStripDropDown d)
+            {
+                Stop(d);
+                var f = new PopupFade { d = d, final = d.Location, clock = System.Diagnostics.Stopwatch.StartNew() };
+                // drop-downs below the pointer slide down into place, ones above it slide up
+                int dist = (int)Math.Round(8 * Scale(null));
+                f.offset = d.Top >= Cursor.Position.Y - dist ? -dist : dist;
+                f.timer = new System.Windows.Forms.Timer { Interval = 12 };
+                f.timer.Tick += (s, e) => f.Step();
+                running[d] = f;
+                f.Step();
+                f.timer.Start();
+            }
+
+            public static void Stop(ToolStripDropDown d)
+            {
+                PopupFade f;
+                if (running.TryGetValue(d, out f)) f.Finish(false);
+            }
+
+            void Step()
+            {
+                if (d.IsDisposed || !d.IsHandleCreated) { Finish(false); return; }
+                float t = Math.Min(1f, clock.ElapsedMilliseconds / (float)Ms);
+                float e = Motion.EaseOut(t);
+                SetLayeredWindowAttributes(d.Handle, 0, (byte)Math.Round(255 * e), 2);
+                SetWindowPos(d.Handle, IntPtr.Zero, final.X, final.Y + (int)Math.Round((1 - e) * offset), 0, 0, 0x0001 | 0x0004 | 0x0010 /* NOSIZE NOZORDER NOACTIVATE */);
+                if (t >= 1f) Finish(true);
+            }
+
+            void Finish(bool place)
+            {
+                timer.Stop();
+                timer.Dispose();
+                running.Remove(d);
+                if (d.IsDisposed || !d.IsHandleCreated) return;
+                IntPtr h = d.Handle;
+                if (place) SetWindowPos(h, IntPtr.Zero, final.X, final.Y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+                // back to an ordinary window, so Windows rounds its corners again
+                SetWindowLong(h, -20, GetWindowLong(h, -20) & ~0x80000);
+                RedrawWindow(h, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0004 | 0x0080 | 0x0400 /* INVALIDATE ERASE ALLCHILDREN FRAME */);
+                Corners(d);
+            }
+        }
+
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int index, int value);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, int key, byte alpha, int flags);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, int flags);
+        [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, int flags);
 
         // ───────────────────────── helpers used by forms ─────────────────────────
 
@@ -1008,6 +1113,54 @@ namespace StudyNotes
             var b = new Button { Text = text, Width = width, Height = 34, Margin = new Padding(4), Tag = accent ? "accent" : null };
             b.FlatStyle = FlatStyle.Flat;
             return b;
+        }
+    }
+
+    /// A drop-down list for the toolbar (the tag filter), drawn like a field and opening a themed menu.
+    public class TagPicker : ToolStripDropDownButton
+    {
+        public readonly List<string> Items = new List<string>();
+        int selected;
+        public event EventHandler SelectedIndexChanged;
+
+        public TagPicker()
+        {
+            DisplayStyle = ToolStripItemDisplayStyle.Text;
+            TextAlign = ContentAlignment.MiddleLeft;
+            AutoSize = false;
+            var menu = new ToolStripDropDownMenu { ShowImageMargin = false, ShowCheckMargin = true };
+            DropDown = menu;
+            DropDownOpening += (s, e) => Build();
+        }
+
+        public int SelectedIndex
+        {
+            get { return selected; }
+            set
+            {
+                int v = Items.Count == 0 ? 0 : Math.Max(0, Math.Min(Items.Count - 1, value));
+                bool changed = v != selected;
+                selected = v;
+                Text = Items.Count == 0 ? "" : Items[v];
+                if (changed) { var h = SelectedIndexChanged; if (h != null) h(this, EventArgs.Empty); }
+            }
+        }
+
+        public string SelectedItem { get { return selected < Items.Count ? Items[selected] : null; } }
+
+        void Build()
+        {
+            DropDown.Items.Clear();
+            for (int i = 0; i < Items.Count; i++)
+            {
+                int k = i;
+                var mi = new ToolStripMenuItem(Items[i]) { Checked = i == selected };
+                mi.Click += (s, e) => SelectedIndex = k;
+                DropDown.Items.Add(mi);
+            }
+            DropDown.BackColor = Theme.DropBack;
+            foreach (ToolStripItem it in DropDown.Items) it.ForeColor = Theme.Text;
+            DropDown.MinimumSize = new Size(Width, 0);
         }
     }
 
