@@ -71,8 +71,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 $dir = "out/release/$tag"
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 New-Item -ItemType Directory -Force $dir | Out-Null
-$exePath = "$dir/StudyNotes.exe"
-$zipPath = "$dir/StudyNotes-$($tag.Substring(1)).zip"
+# Stable: StudyNotes.exe and StudyNotes-1.2.zip. Beta: StudyNotes-1.2-BETA-1.exe and .zip.
+# The updater takes any .exe asset and installs it under the running exe's own name.
+$baseName = if ($Beta -gt 0) { "StudyNotes-$Version-BETA-$Beta" } else { 'StudyNotes' }
+$exePath = "$dir/$baseName.exe"
+$zipPath = if ($Beta -gt 0) { "$dir/$baseName.zip" } else { "$dir/StudyNotes-$Version.zip" }
 Copy-Item 'bin/Release/net48/StudyNotes.exe' $exePath
 Compress-Archive -Path $exePath -DestinationPath $zipPath
 
