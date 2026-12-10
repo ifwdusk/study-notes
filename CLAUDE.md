@@ -146,10 +146,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.5** (tabbed Stats: Mastery heatmap, Time of day, Exam readiness; mistake journal).
-- Latest beta: **v1.5-beta.1**, the same features as 1.5.
-- In progress: **1.6** (not published yet): every window opens inside the main window, smooth
-  animations, layout fixes for small windows, speed-ups, and safer build/publish scripts.
-- Program.cs currently says 1.5.0.
+- Latest beta: **v1.6-beta.1** (every window opens inside the main window as a page or card, smooth
+  animations, layout fixes for small windows, speed-ups, safer build/publish scripts). The README's
+  beta link points at it.
+- Program.cs currently says 1.6.0-beta.1.
+- Next: stable 1.6 when the owner says so (add a README feature line for pages and animations then).
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
