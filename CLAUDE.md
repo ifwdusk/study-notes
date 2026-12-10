@@ -184,14 +184,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.5** (tabbed Stats: Mastery heatmap, Time of day, Exam readiness; mistake journal).
-- Latest beta: **v1.6-beta.4** (customizable Home page, topics, one sidebar where subjects open to show their notes, tag field no longer clipped). Beta 3: fixed the error when updating; logs errors. Beta 1: every window opens inside the main window as a page or card,
-  smooth animations, layout fixes for small windows, speed-ups, safer build/publish scripts. Beta 2:
-  toolbar Study drop-down (Review, Quiz, Self-test, insert flashcard, hide), press a page's button
-  again to close it, animated rounded drop-downs, TagPicker tag filter. The README's beta link
-  points at it.
-- Program.cs currently says 1.6.0-beta.4.
-- Next: stable 1.6 when the owner says so (add README feature lines for pages and animations, Home and topics then).
+- Latest stable: **v1.6** (everything in one window as pages/cards, animations, Home page, topics in one
+  sidebar, Study toolbar drop-down, themed inputs from Fields.cs, customizable Pomodoro timer, errors.log).
+  It went straight from beta 4 to stable; the beta 5 work (Pomodoro, faster Customize, themed inputs) was
+  never released as a beta.
+- Latest beta: none (v1.6-beta.4 was the last; the README says "No beta right now").
+- Program.cs currently says 1.6.0.
+- Next: nothing agreed yet; ask the owner what 1.7 should hold.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
