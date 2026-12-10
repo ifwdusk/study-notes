@@ -16,6 +16,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - **C# 7.3 only** (net48). Don't use switch expressions, `??=`, target-typed `new()`, records, or
   `using` declarations.
 - The build must have 0 warnings.
+- Text recognition uses Windows.Media.Ocr through the .winmd files in `%WINDIR%\System32\WinMetadata`
+  (referenced in the csproj and build.ps1). They ship with every Windows 10/11, so no SDK is needed.
+  Don't reference System.Runtime.WindowsRuntime (its AsTask/await needs the SDK's single
+  Windows.winmd); `OcrWinRT.Wait` awaits WinRT operations instead. Never block an STA thread on
+  `Ocr.ReadAsync` (`.Result`/`GetResult()`): it deadlocks. The app awaits it; console tests must
+  call it through `Task.Run`.
 
 ## Docs
 - README.md is for people downloading the app: download links, features, updates. Keep it short.
@@ -30,6 +36,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Theme.cs | Palettes, accents, fonts, icon glyphs, custom renderer, dark title bar and scrollbars |
 | Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
+| Import.cs | Pictures (RTF encoding), NoteBuilder, Quizlet/Anki and .docx import, OCR, import dialogs |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
 ## Rules that are easy to break
@@ -92,8 +99,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.2** (themes, customization, text colours, multi-colour highlights, comments).
-- Latest beta: **v1.3-beta.1**: pictures in notes and checklists (roadmap below).
-- Program.cs currently says 1.3.0-beta.1.
+- Latest beta: **v1.3-beta.2**: imports (Quizlet, Anki, Word/Google Docs, photos with OCR). Beta 1 had
+  pictures and checklists. Next is beta 3 (roadmap below).
+- Program.cs currently says 1.3.0-beta.2.
 
 ## Roadmap (agreed Dec 2026)
 - 1.3 beta 1: pictures in notes, checklists.

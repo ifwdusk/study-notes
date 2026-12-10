@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -118,6 +117,7 @@ namespace StudyNotes
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
                 new ToolStripSeparator(),
+                BuildImportMenu(),
                 Item("Export note (PDF, RTF, text)...", Keys.Control | Keys.E, ExportNote),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
                 new ToolStripSeparator(),
@@ -1166,6 +1166,143 @@ namespace StudyNotes
             MarkDirty();
         }
 
+        // ── import ──
+
+        ToolStripMenuItem BuildImportMenu()
+        {
+            var m = new ToolStripMenuItem("Import");
+            m.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                Item("Flashcards from Quizlet or Anki...", Keys.None, ImportFlashcards),
+                Item("Document (Word, Google Docs, text)...", Keys.None, ImportDocument),
+                Item("Photos of notes (reads the text)...", Keys.None, ImportPhotos),
+            });
+            return m;
+        }
+
+        Subject ImportSubject()
+        {
+            if (curSubject != null) return curSubject;
+            if (data.Subjects.Count == 0) data.Subjects.Add(new Subject { Name = "General" });
+            return data.Subjects[0];
+        }
+
+        void AddImportedNote(Subject s, string title, NoteBuilder nb)
+        {
+            SaveCurrent();
+            var n = new Note { Title = title, Rtf = nb.StoredRtf, PlainText = nb.PlainText };
+            s.Notes.Add(n);
+            if (Filtering) { loading = true; searchBox.Text = ""; tagBox.SelectedIndex = 0; loading = false; }
+            Storage.Save(data);
+            RefreshSubjects();
+            SelectNote(n);
+            RefreshTags();
+            UpdateStatus();
+        }
+
+        void ImportFlashcards()
+        {
+            SaveCurrent();
+            ImportSubject();
+            using (var d = new ImportCardsDialog(data.Subjects, curSubject ?? data.Subjects[0]))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null || d.Lines.Count == 0) return;
+                using (var nb = new NoteBuilder())
+                {
+                    foreach (var line in d.Lines) nb.Paragraph(line);
+                    AddImportedNote(d.Subject, d.NoteTitle, nb);
+                }
+                ShowInfo("Import flashcards", d.Lines.Count + (d.Lines.Count == 1 ? " flashcard was" : " flashcards were") + " added to the note \"" + d.NoteTitle + "\". Press Ctrl+R to review them.");
+            }
+        }
+
+        void ImportDocument()
+        {
+            using (var d = new OpenFileDialog
+            {
+                Title = "Import a document",
+                Filter = "Documents (Word, Google Docs download, text)|*.docx;*.txt;*.md;*.rtf|All files|*.*",
+            })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                string path = d.FileName, ext = Path.GetExtension(path).ToLowerInvariant();
+                try
+                {
+                    UseWaitCursor = true;
+                    using (var nb = new NoteBuilder())
+                    {
+                        if (ext == ".docx") DocxImport.Read(path, nb);
+                        else if (ext == ".rtf") { using (var r = new RichTextBox()) { r.Rtf = File.ReadAllText(path); nb.Text(r.Text, false); } }
+                        else nb.Text(File.ReadAllText(path), ext == ".md");
+                        if (nb.IsEmpty) { ShowInfo("Import a document", "That document has no text to import."); return; }
+                        AddImportedNote(ImportSubject(), Path.GetFileNameWithoutExtension(path), nb);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "That document couldn't be imported.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally { UseWaitCursor = false; }
+            }
+        }
+
+        async void ImportPhotos()
+        {
+            string why = Ocr.Unavailable();
+            if (why != null) { MessageBox.Show(this, why, AppName, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            string[] files;
+            using (var d = new OpenFileDialog { Title = "Choose photos of your notes", Filter = Pictures.FileFilter, Multiselect = true })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                files = d.FileNames;
+            }
+            var images = new List<Image>();
+            var text = new StringBuilder();
+            try
+            {
+                UseWaitCursor = true;
+                Enabled = false;
+                foreach (var f in files)
+                {
+                    var img = Image.FromFile(f);
+                    images.Add(img);
+                    string t = await Ocr.ReadAsync(img);
+                    if (text.Length > 0 && t.Length > 0) text.Append("\n\n");
+                    text.Append(t);
+                }
+            }
+            catch (Exception ex)
+            {
+                foreach (var img in images) img.Dispose();
+                MessageBox.Show(this, "The text couldn't be read.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            finally { Enabled = true; UseWaitCursor = false; }
+
+            try
+            {
+                if (text.Length == 0 && MessageBox.Show(this, "No text was found in " + (files.Length == 1 ? "that photo" : "those photos") + ". Make a note with just the " + (files.Length == 1 ? "photo" : "photos") + "?",
+                        AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                string title = files.Length == 1 ? Path.GetFileNameWithoutExtension(files[0]) : "Scanned notes";
+                using (var d = new ScanReviewDialog(text.ToString(), title, files.Length))
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    using (var nb = new NoteBuilder())
+                    {
+                        nb.Text(d.Result, false);
+                        if (d.KeepPhotos)
+                        {
+                            nb.Paragraph(images.Count == 1 ? "Original photo" : "Original photos", NoteBuilder.Heading2);
+                            foreach (var img in images) nb.Picture(img);
+                        }
+                        if (nb.IsEmpty) return;
+                        AddImportedNote(ImportSubject(), d.NoteTitle, nb);
+                    }
+                }
+            }
+            finally { foreach (var img in images) img.Dispose(); }
+        }
+
         // ── checklists ──
         // A checklist line starts with "\u2610 " (open) or "\u2611 " (ticked). Ticked items are struck through.
 
@@ -1294,12 +1431,10 @@ namespace StudyNotes
 
         // ── pictures ──
 
-        const int MaxPictureWidth = 640;
-
         void InsertPictureFromFile()
         {
             if (!CanFormat) return;
-            using (var d = new OpenFileDialog { Title = "Insert picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff|All files|*.*" })
+            using (var d = new OpenFileDialog { Title = "Insert picture", Filter = Pictures.FileFilter })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 InsertPictureFile(d.FileName);
@@ -1318,16 +1453,10 @@ namespace StudyNotes
             }
         }
 
-        static bool IsPictureFile(string path)
-        {
-            string ext = Path.GetExtension(path).ToLowerInvariant();
-            return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".bmp" || ext == ".tif" || ext == ".tiff";
-        }
-
         void EditorDragEnter(object sender, DragEventArgs e)
         {
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            e.Effect = CanFormat && files != null && files.Any(IsPictureFile) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effect = CanFormat && files != null && files.Any(Pictures.IsPictureFile) ? DragDropEffects.Copy : DragDropEffects.None;
         }
 
         void EditorDragDrop(object sender, DragEventArgs e)
@@ -1336,61 +1465,14 @@ namespace StudyNotes
             if (files == null || !CanFormat) return;
             int idx = editor.GetCharIndexFromPosition(editor.PointToClient(new Point(e.X, e.Y)));
             editor.Select(idx, 0);
-            foreach (var f in files.Where(IsPictureFile)) InsertPictureFile(f);
+            foreach (var f in files.Where(Pictures.IsPictureFile)) InsertPictureFile(f);
         }
 
-        /// Inserts a picture at the caret, scaled down to at most MaxPictureWidth pixels wide and saved
-        /// as PNG (or JPEG for photos, which are much smaller that way), so notes stay small.
         void InsertPicture(Image src)
         {
             if (!CanFormat || src == null) return;
-            int w = src.Width, h = src.Height;
-            if (w > MaxPictureWidth) { h = Math.Max(1, h * MaxPictureWidth / w); w = MaxPictureWidth; }
-            byte[] data;
-            bool jpeg;
-            using (var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb))
-            {
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.Clear(Color.White); // transparent areas become white, like paper
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(src, 0, 0, w, h);
-                }
-                data = Encode(bmp, ImageFormat.Png);
-                jpeg = data.Length > 250 * 1024;
-                if (jpeg) data = EncodeJpeg(bmp, 85);
-            }
-            var sb = new StringBuilder(data.Length * 2 + 200);
-            // picwgoal/pichgoal are in twips: 15 per pixel at 96 dpi
-            sb.Append(@"{\rtf1{\pict").Append(jpeg ? @"\jpegblip" : @"\pngblip")
-              .Append(@"\picw").Append(w).Append(@"\pich").Append(h)
-              .Append(@"\picwgoal").Append(w * 15).Append(@"\pichgoal").Append(h * 15).Append(' ');
-            const string hexDigits = "0123456789abcdef";
-            for (int i = 0; i < data.Length; i++)
-            {
-                if (i % 64 == 0) sb.Append("\r\n");
-                sb.Append(hexDigits[data[i] >> 4]).Append(hexDigits[data[i] & 15]);
-            }
-            sb.Append("}}");
-            editor.SelectedRtf = sb.ToString();
+            editor.SelectedRtf = Pictures.ToRtf(src);
             MarkDirty();
-        }
-
-        static byte[] Encode(Image img, ImageFormat fmt)
-        {
-            using (var ms = new MemoryStream()) { img.Save(ms, fmt); return ms.ToArray(); }
-        }
-
-        static byte[] EncodeJpeg(Image img, long quality)
-        {
-            var codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-            using (var ps = new EncoderParameters(1))
-            using (var ms = new MemoryStream())
-            {
-                ps.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
-                img.Save(ms, codec, ps);
-                return ms.ToArray();
-            }
         }
 
         // ── hovering a comment shades the text it is about ──
