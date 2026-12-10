@@ -40,7 +40,7 @@ namespace StudyNotes
         ListBox subjectList, noteList;
         TextBox titleBox;
         Label metaLabel, emptyHint;
-        RichTextBox editor;
+        NoteEditor editor;
         Label streakLabel, todayLabel, dueLabel, examLabel, timerLabel;
         Button timerStart, timerReset, timerSkip;
         ToolStripMenuItem darkItem;
@@ -397,13 +397,17 @@ namespace StudyNotes
             };
             titleBox.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
             metaLabel = new Label { Dock = DockStyle.Top, Height = 30, Tag = "sub", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 0, 4) };
-            editor = new RichTextBox
+            editor = new NoteEditor
             {
                 Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Font = BodyFont, AcceptsTab = true,
                 DetectUrls = true, HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical, BulletIndent = 14
             };
             editor.TextChanged += (s, e) => { if (!loading && curNote != null) MarkDirty(); };
             editor.KeyDown += EditorKeyDown;
+            editor.MouseMove += EditorMouseMove;
+            editor.MouseLeave += (s, e) => ClearCommentShade();
+            editor.VScroll += (s, e) => ClearCommentShade();
+            editor.TextChanged += (s, e) => ClearCommentShade();
             editor.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             emptyHint = new Label
             {
@@ -787,6 +791,7 @@ namespace StudyNotes
         void LoadNote(Note n)
         {
             loading = true;
+            ClearCommentShade();
             curNote = n;
             bool has = n != null;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
@@ -1129,6 +1134,9 @@ namespace StudyNotes
             if (text == null) return;
             text = text.Replace("\r", " ").Replace("\n", " ");
             int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
+            string anchor = l0 > 0 ? editor.SelectedText.Trim('\n', ' ') : null;
+            if (curNote.Comments == null) curNote.Comments = new List<NoteComment>();
+            curNote.Comments.Add(new NoteComment { Text = text, Anchor = string.IsNullOrEmpty(anchor) ? null : anchor });
             string t = editor.Text;
             int last = Math.Min(t.Length, l0 > 0 ? s0 + l0 - 1 : s0);
             int lineEnd = last >= t.Length ? t.Length : t.IndexOf('\n', last);
@@ -1146,6 +1154,84 @@ namespace StudyNotes
             editor.SelectionBackColor = Theme.Input;
             editor.Select(s0, l0);
             MarkDirty();
+        }
+
+        // ── hovering a comment shades the text it is about ──
+
+        int hoverComment = -1; // start of the hovered comment line, -1 = none
+
+        void ClearCommentShade()
+        {
+            if (hoverComment < 0 && editor.Shade == null) return;
+            hoverComment = -1;
+            editor.Shade = null;
+            editor.Invalidate();
+        }
+
+        NoteComment CommentFor(string line)
+        {
+            if (curNote == null || curNote.Comments == null || line.Length == 0) return null;
+            return curNote.Comments.LastOrDefault(c => c.Text == line);
+        }
+
+        void EditorMouseMove(object sender, MouseEventArgs e)
+        {
+            if (curNote == null || curNote.Comments == null || curNote.Comments.Count == 0) { ClearCommentShade(); return; }
+            string t = editor.Text;
+            if (t.Length == 0) { ClearCommentShade(); return; }
+            int idx = Math.Min(editor.GetCharIndexFromPosition(e.Location), t.Length - 1);
+            int ps = idx == 0 ? 0 : t.LastIndexOf('\n', idx - 1) + 1;
+            int pe = t.IndexOf('\n', ps);
+            if (pe < 0) pe = t.Length;
+            // the mouse must be on the line's rows, not in the empty space below the text
+            int top = editor.GetPositionFromCharIndex(ps).Y;
+            int bottom = pe + 1 < t.Length ? editor.GetPositionFromCharIndex(pe + 1).Y : top + (int)(Theme.CommentFont.Height * editor.ZoomFactor) + 2;
+            var c = e.Y >= top && e.Y < bottom ? CommentFor(t.Substring(ps, pe - ps)) : null;
+            if (c == null) { ClearCommentShade(); return; }
+            if (hoverComment == ps) return;
+            hoverComment = ps;
+
+            // the commented line: the nearest line above that isn't itself a comment
+            int ls = ps, le = ps;
+            while (ls > 0)
+            {
+                le = ls - 1;                        // the '\n' ending the line above
+                ls = le == 0 ? 0 : t.LastIndexOf('\n', le - 1) + 1;
+                if (CommentFor(t.Substring(ls, le - ls)) == null) break;
+            }
+            if (le <= ls && ls == ps) { ClearCommentShade(); return; } // comment on the first line
+            int a = ls, b = le;
+            if (!string.IsNullOrEmpty(c.Anchor) && le > 0)
+            {
+                int i = t.LastIndexOf(c.Anchor, le - 1, StringComparison.Ordinal);
+                if (i >= 0 && i + c.Anchor.Length <= le && i + c.Anchor.Length > ls) { a = i; b = i + c.Anchor.Length; }
+            }
+            editor.Shade = RangeRects(a, b);
+            editor.Invalidate();
+        }
+
+        /// Screen rectangles covering characters a..b-1, one per visual line.
+        Rectangle[] RangeRects(int a, int b)
+        {
+            var list = new List<Rectangle>();
+            if (b <= a) return list.ToArray();
+            int avgChar = Math.Max(4, (int)(TextRenderer.MeasureText("n", editor.Font).Width * editor.ZoomFactor * 0.6f));
+            int lineH = (int)(editor.Font.Height * editor.ZoomFactor);
+            int la = editor.GetLineFromCharIndex(a), lb = editor.GetLineFromCharIndex(b - 1);
+            for (int ln = la; ln <= lb; ln++)
+            {
+                int ls = editor.GetFirstCharIndexFromLine(ln);
+                int next = editor.GetFirstCharIndexFromLine(ln + 1);
+                int le = next < 0 ? editor.TextLength : next;
+                int s0 = Math.Max(a, ls), e0 = Math.Min(b, le);
+                if (e0 <= s0) continue;
+                Point p = editor.GetPositionFromCharIndex(s0);
+                int x2 = e0 < le ? editor.GetPositionFromCharIndex(e0).X : editor.GetPositionFromCharIndex(e0 - 1).X + avgChar;
+                int bottom = next >= 0 ? editor.GetPositionFromCharIndex(next).Y : p.Y + lineH;
+                if (bottom <= p.Y) bottom = p.Y + lineH;
+                list.Add(new Rectangle(p.X - 1, p.Y, Math.Max(2, x2 - p.X + 2), bottom - p.Y));
+            }
+            return list.ToArray();
         }
 
         /// Enter at the end of a comment starts a normal line, not another comment.
@@ -1701,5 +1787,34 @@ Up to 30 new cards are introduced per session so you don't get swamped.
 
 QUIZ (Ctrl+Q)
 Pick a subject, then multiple choice or type the answer. Typed answers allow small typos. Quizzes don't change your review schedule, so use them as often as you like.";
+    }
+    /// The note editor. It can shade parts of the text (the text a hovered comment is about)
+    /// by drawing over it after each paint, without changing the note.
+    public class NoteEditor : RichTextBox
+    {
+        Rectangle[] shade;
+        public Rectangle[] Shade
+        {
+            get { return shade; }
+            set { shade = value != null && value.Length > 0 ? value : null; }
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern bool GetUpdateRect(IntPtr h, out RECT r, bool erase);
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg != 0x000F /* WM_PAINT */ || shade == null) { base.WndProc(ref m); return; }
+            RECT u;
+            bool any = GetUpdateRect(Handle, out u, false);
+            base.WndProc(ref m);
+            if (!any || shade == null) return;
+            using (var g = CreateGraphics())
+            using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 70 : 55, Theme.SubText)))
+            {
+                g.SetClip(Rectangle.FromLTRB(u.Left, u.Top, u.Right, u.Bottom));
+                foreach (var r in shade) g.FillRectangle(b, r);
+            }
+        }
     }
 }

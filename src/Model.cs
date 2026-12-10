@@ -19,12 +19,22 @@ namespace StudyNotes
         [DataMember] public string PlainText = "";
         [DataMember] public string Created = DateTime.Now.ToString("s");
         [DataMember] public string Modified = DateTime.Now.ToString("s");
+        [DataMember] public List<NoteComment> Comments; // null = none (older data files)
 
         public IEnumerable<string> Tags()
         {
             foreach (Match m in Regex.Matches(PlainText ?? "", @"(?<![\w&])#([A-Za-z][\w-]*)"))
                 yield return m.Groups[1].Value.ToLowerInvariant();
         }
+    }
+
+    /// A comment line in a note, and the text it is about. The comment is found again by its text;
+    /// Anchor is the text that was selected when it was added (null = the whole line above).
+    [DataContract]
+    public class NoteComment
+    {
+        [DataMember] public string Text;
+        [DataMember] public string Anchor;
     }
 
     [DataContract]

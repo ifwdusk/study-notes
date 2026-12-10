@@ -40,6 +40,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   `Theme.ToStoredRtf` maps them back on save. Never save display colours or fonts. A new note
   colour needs a stored and a display entry in `StoredColors()`/`DisplayColors()`, distinct from
   every other colour in both lists.
+- Comments: `Note.Comments` lists each comment's text and the text it is about (`Anchor`). A comment
+  line is recognised by matching its text against that list, so hovering it shades the anchor
+  (or the whole line above) through `NoteEditor.Shade`, an overlay painted after WM_PAINT that
+  never touches the RTF.
 - Opening a note runs `FixTextColors`, which turns any colour not in the theme's set (pasted text,
   old notes) into the theme's text colour.
 - Settings.Highlight and Settings.TextColor are the last colours picked from the toolbar dropdowns
@@ -82,8 +86,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.1**. Its tag points at 3f66f06, the commit its exe was built from.
-- Latest beta: **v1.2-beta.1**. It contains the themes and customization work.
-- Program.cs currently says 1.2.0-beta.1.
+- Latest beta: **v1.2-beta.2**: text colours, multi-colour highlights, comments with hover shading.
+  v1.2-beta.1 had the themes and customization work.
+- Program.cs currently says 1.2.0-beta.2.
 
 ## Testing safely
 - **Never touch the real `%AppData%\StudyNotes`.** Set `STUDYNOTES_DATA=<temp folder>` before
