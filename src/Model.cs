@@ -44,14 +44,29 @@ namespace StudyNotes
         [DataMember] public string Name = "Exam"; // e.g. Midterm, Final, Quiz 3
         [DataMember] public string Date;          // yyyy-MM-dd
 
-        public DateTime? When()
+        public DateTime? When() { return ParseDay(Date); }
+
+        public static DateTime? ParseDay(string s)
         {
             DateTime d;
-            return DateTime.TryParseExact(Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
+            return DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null;
         }
 
         /// "Exam" alone says nothing extra, so labels use the subject name then.
         public string Label(Subject s) { return string.IsNullOrWhiteSpace(Name) || Name == "Exam" ? s.Name + " exam" : s.Name + ": " + Name; }
+    }
+
+    [DataContract]
+    public class HomeworkItem
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N");
+        [DataMember] public string Name = "Homework"; // e.g. Essay, Worksheet 4
+        [DataMember] public string Due;               // yyyy-MM-dd
+        [DataMember] public bool Done;
+
+        public DateTime? When() { return Exam.ParseDay(Due); }
+
+        public string Label(Subject s) { return string.IsNullOrWhiteSpace(Name) || Name == "Homework" ? s.Name + " homework" : s.Name + ": " + Name; }
     }
 
     [DataContract]
@@ -61,6 +76,7 @@ namespace StudyNotes
         [DataMember] public string Name = "New subject";
         [DataMember] public string ExamDate; // the next exam (kept for versions before 1.4), yyyy-MM-dd or null
         [DataMember] public List<Exam> Exams; // all exams; null in data files before 1.4
+        [DataMember] public List<HomeworkItem> Homework; // null in data files before 1.4 beta 2
         [DataMember] public string Color;    // #RRGGBB or null for an automatic colour
         [DataMember] public List<Note> Notes = new List<Note>();
 
@@ -216,6 +232,9 @@ namespace StudyNotes
                 s.Exams.RemoveAll(e => e == null || !e.When().HasValue);
                 foreach (var e in s.Exams) if (string.IsNullOrEmpty(e.Id)) e.Id = Guid.NewGuid().ToString("N");
                 s.SyncExamDate();
+                if (s.Homework == null) s.Homework = new List<HomeworkItem>();
+                s.Homework.RemoveAll(h => h == null || !h.When().HasValue);
+                foreach (var h in s.Homework) if (string.IsNullOrEmpty(h.Id)) h.Id = Guid.NewGuid().ToString("N");
                 foreach (var n in s.Notes)
                 {
                     if (string.IsNullOrEmpty(n.Id)) n.Id = Guid.NewGuid().ToString("N");
@@ -296,6 +315,28 @@ namespace StudyNotes
             var fresh = new AppData();
             fresh.Fix();
             return fresh;
+        }
+
+        /// Writes a backup file (the same format as data.json).
+        public static void SaveTo(AppData data, string path)
+        {
+            string tmp = path + ".tmp";
+            using (var fs = File.Create(tmp))
+                Ser().WriteObject(fs, data);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        /// Reads a backup file. Throws if it isn't one.
+        public static AppData LoadFrom(string path)
+        {
+            AppData d;
+            using (var fs = File.OpenRead(path))
+                d = Ser().ReadObject(fs) as AppData;
+            // DataContract skips initializers, so a JSON file that isn't ours has no subject list
+            if (d == null || d.Subjects == null) throw new InvalidDataException("This isn't a Study Notes backup.");
+            d.Fix();
+            return d;
         }
 
         public static void Save(AppData data)

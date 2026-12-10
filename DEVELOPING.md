@@ -46,6 +46,7 @@ translated to the current theme and font on screen, so changing the look never c
 - src/StudyForms.cs: Review and Quiz windows
 - src/ExtraForms.cs: Self-test and Stats windows
 - src/Calendar.cs: calendar window, exam dialog, study planner and .ics export
+- src/DateImport.cs: finding exam and homework dates in a syllabus or .ics file
 - src/Import.cs: pictures, imports (Quizlet, Anki, .docx) and text recognition
 - src/Dialogs.cs: small dialogs
 - src/Theme.cs: themes, colours, fonts, icons and the rounded/flat drawing

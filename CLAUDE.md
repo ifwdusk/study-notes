@@ -37,7 +37,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
 | Import.cs | Pictures (RTF encoding), NoteBuilder, Quizlet/Anki and .docx import, OCR, import dialogs |
-| Calendar.cs | Planner (review sessions before exams, .ics export), ExamDialog, CalendarForm (Ctrl+Shift+D) |
+| Calendar.cs | Planner (review sessions before exams, .ics export), ExamDialog (exams and homework), CalendarForm (Ctrl+Shift+D) |
+| DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
 | Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
 
 ## Rules that are easy to break
@@ -67,6 +68,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   legacy: `AppData.Fix` migrates it into Exams once, and `SyncExamDate()` keeps it set to the next
   exam. Planned review sessions aren't stored: `Planner` works them out (21, 14, 10, 7, 5, 3, 2 and
   1 days before each exam). Only ticked sessions are saved, in `AppData.PlanDone` as `examId|yyyy-MM-dd`.
+- **Homework**: `Subject.Homework` (`HomeworkItem`: Id, Name, Due, Done). It gets no review sessions.
+  Imported dates are never added without the user ticking them in `DateImportDialog`.
+- **Backup** (File menu) writes the same JSON as data.json to a `.studynotes` file. Restore replaces
+  subjects, cards, log and PlanDone but keeps this PC's Settings, and first saves the current data
+  as `before-restore-<time>.json` in the data folder.
 - Flat checkboxes get the colour of the surface behind them (`Theme.OpaqueCheckBack`). On a
   transparent background the box is drawn white with the tick in the text colour, which hid the tick in dark themes.
 - **Settings use DataContract**, which skips field initializers. A new setting must treat
@@ -106,16 +112,16 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.3** (pictures, checklists, imports with OCR).
-- Latest beta: **v1.4-beta.1** (calendar view, exams per subject, study planner, .ics export).
-  The README's beta link points at it.
-- Program.cs currently says 1.4.0 (beta 1).
-- Next: 1.4 beta 2 (syllabus/.ics import, backup and restore). Add the calendar to README's feature
-  list at 1.4 stable.
+- Latest beta: **v1.4-beta.2** (beta 1's calendar, exams per subject, study planner and .ics export,
+  plus homework, syllabus/.ics date import, and backup and restore). The README's beta link points at it.
+- Program.cs currently says 1.4.0 (beta 2).
+- Next: more 1.4 betas if needed, then stable 1.4. Add the calendar, homework and backup to README's
+  feature list at 1.4 stable.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
   Docs .docx, photos with Windows OCR). Released as stable 1.3.
-- 1.4: calendar view (exams, study sessions, cards due), study planner that spreads review before
+- 1.4: calendar view (exams, homework, study sessions, cards due), study planner that spreads review before
   each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted text,
   confirmed by the user), and back up to / restore from a file. "Sync" means that file, which the
   user moves between PCs; the owner chose this over cloud-folder sync.

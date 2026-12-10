@@ -518,6 +518,24 @@ namespace StudyNotes
             {
                 c.BackColor = Border;
             }
+            else if (c is DataGridView)
+            {
+                var g = (DataGridView)c;
+                g.BackgroundColor = Input;
+                g.GridColor = Border;
+                g.BorderStyle = BorderStyle.None;
+                g.EnableHeadersVisualStyles = false;
+                g.ColumnHeadersDefaultCellStyle.BackColor = Chrome;
+                g.ColumnHeadersDefaultCellStyle.ForeColor = SubText;
+                g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Chrome;
+                g.ColumnHeadersDefaultCellStyle.SelectionForeColor = SubText;
+                g.DefaultCellStyle.BackColor = Input;
+                g.DefaultCellStyle.ForeColor = Text;
+                g.DefaultCellStyle.SelectionBackColor = Selection;
+                g.DefaultCellStyle.SelectionForeColor = Text;
+                foreach (var col in g.Columns.OfType<DataGridViewComboBoxColumn>()) col.FlatStyle = FlatStyle.Flat;
+                ThemeScrollbars(c);
+            }
             else if (c is IThemed)
             {
                 ((IThemed)c).ApplyTheme();

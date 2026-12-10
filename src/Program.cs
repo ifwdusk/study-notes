@@ -10,7 +10,7 @@ using System.Windows.Forms;
 [assembly: AssemblyVersion("1.4.0.0")]
 [assembly: AssemblyFileVersion("1.4.0.0")]
 // The version people see. A beta looks like "1.2.0-beta.1" and then only updates to newer betas.
-[assembly: AssemblyInformationalVersion("1.4.0-beta.1")]
+[assembly: AssemblyInformationalVersion("1.4.0-beta.2")]
 
 namespace StudyNotes
 {

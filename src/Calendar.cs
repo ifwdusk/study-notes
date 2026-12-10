@@ -55,9 +55,9 @@ namespace StudyNotes
             p.Done = done;
         }
 
-        /// Exams (and optionally the planned sessions) as an iCalendar file for Google Calendar,
-        /// Outlook or Apple Calendar.
-        public static string ToIcs(AppData data, bool sessions)
+        /// Exams (and optionally homework and the planned sessions) as an iCalendar file for
+        /// Google Calendar, Outlook or Apple Calendar.
+        public static string ToIcs(AppData data, bool sessions, bool homework)
         {
             var sb = new StringBuilder();
             Action<string> line = l => Fold(sb, l);
@@ -73,6 +73,13 @@ namespace StudyNotes
                     if (!e.When().HasValue) continue;
                     AllDay(line, e.Id + "@studynotes", stamp, e.When().Value, e.Label(s), "Exam for " + s.Name + ", from Study Notes.");
                 }
+            if (homework)
+                foreach (var s in data.Subjects)
+                    foreach (var h in s.Homework ?? new List<HomeworkItem>())
+                    {
+                        if (!h.When().HasValue || h.Done) continue;
+                        AllDay(line, h.Id + "@studynotes", stamp, h.When().Value, "Due: " + h.Label(s), "Homework for " + s.Name + ", from Study Notes.");
+                    }
             if (sessions)
                 foreach (var p in Sessions(data).Where(x => x.Date >= DateTime.Today))
                     AllDay(line, p.Key.Replace("|", "-") + "@studynotes", stamp, p.Date, p.Label,
@@ -115,7 +122,7 @@ namespace StudyNotes
         }
     }
 
-    /// Add or change an exam.
+    /// Add or change an exam, or a piece of homework.
     public class ExamDialog : BaseDialog
     {
         readonly ComboBox subjectBox;
@@ -123,20 +130,24 @@ namespace StudyNotes
         readonly DateTimePicker picker;
 
         public Subject Subject { get { return subjectBox.SelectedItem as Subject; } }
-        public string ExamName { get { return nameBox.Text.Trim().Length > 0 ? nameBox.Text.Trim() : "Exam"; } }
+        readonly string defaultName;
+        public string ExamName { get { return nameBox.Text.Trim().Length > 0 ? nameBox.Text.Trim() : defaultName; } }
         public DateTime Date { get { return picker.Value.Date; } }
 
-        public ExamDialog(string title, IList<Subject> subjects, Subject subject, string name, DateTime date) : base(title, 380)
+        public ExamDialog(string title, IList<Subject> subjects, Subject subject, string name, DateTime date, bool homework = false) : base(title, 380)
         {
+            defaultName = homework ? "Homework" : "Exam";
             subjectBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 240 };
+            subjectBox.FormattingEnabled = true;
+            subjectBox.Format += (o, e) => { var sub = e.ListItem as Subject; if (sub != null) e.Value = sub.Name; };
             foreach (var s in subjects) subjectBox.Items.Add(s);
             subjectBox.SelectedItem = subject ?? subjects.FirstOrDefault();
             AddRow("Subject:", subjectBox);
-            nameBox = new TextBox { Text = name ?? "Exam", Width = 240 };
+            nameBox = new TextBox { Text = name ?? defaultName, Width = 240 };
             AddRow("Name:", nameBox);
             picker = new DateTimePicker { Format = DateTimePickerFormat.Long, Value = date, Width = 240 };
-            AddRow("Date:", picker);
-            var hint = new Label { Text = "For example Midterm, Final or Quiz 3.", AutoSize = true, Tag = "sub", Margin = new Padding(0, 2, 0, 0) };
+            AddRow(homework ? "Due:" : "Date:", picker);
+            var hint = new Label { Text = homework ? "For example Essay, Worksheet 4 or Lab report." : "For example Midterm, Final or Quiz 3.", AutoSize = true, Tag = "sub", Margin = new Padding(0, 2, 0, 0) };
             AddRow("", hint);
             Shown += (s, e) => { nameBox.Focus(); nameBox.SelectAll(); };
             ResumeLayout(false);
@@ -166,8 +177,8 @@ namespace StudyNotes
             Text = "Calendar";
             Font = Theme.UiFont(10f);
             StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(1100, 720);
-            MinimumSize = new Size(820, 560);
+            Size = new Size(1140, 720);
+            MinimumSize = new Size(960, 560);
             ShowInTaskbar = false;
             KeyPreview = true;
             KeyDown += OnKey;
@@ -176,7 +187,7 @@ namespace StudyNotes
             month = new DateTime(selected.Year, selected.Month, 1);
 
             // top bar
-            var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 54, ColumnCount = 7, Padding = new Padding(12, 10, 12, 4) };
+            var top = new TableLayoutPanel { Dock = DockStyle.Top, Height = 54, ColumnCount = 9, Padding = new Padding(12, 10, 12, 4) };
             var prev = Theme.MakeButton("\u2039", false, 40);
             var next = Theme.MakeButton("\u203A", false, 40);
             var today = Theme.MakeButton("Today", false, 80);
@@ -186,19 +197,24 @@ namespace StudyNotes
             tips.SetToolTip(prev, "Previous month (Page Up)");
             tips.SetToolTip(next, "Next month (Page Down)");
             monthLabel = new Label { AutoSize = true, Font = Theme.UiFont(15f, FontStyle.Bold), Anchor = AnchorStyles.Left, Margin = new Padding(12, 4, 0, 0) };
-            var addExam = Theme.MakeButton("Add exam...", true, 120);
+            var addExam = Theme.MakeButton("Add exam...", true, 110);
             addExam.Click += (s, e) => AddExam(selected);
-            var export = Theme.MakeButton("Export to calendar...", false, 170);
+            var addHomework = Theme.MakeButton("Add homework...", false, 140);
+            addHomework.Click += (s, e) => AddHomework(selected);
+            var import = Theme.MakeButton("Import...", false, 90);
+            import.Click += (s, e) => ImportDates();
+            tips.SetToolTip(import, "Add exam and homework dates from a syllabus, school calendar or .ics file");
+            var export = Theme.MakeButton("Export...", false, 90);
             export.Click += (s, e) => Export();
-            tips.SetToolTip(export, "Save exams and study sessions for Google Calendar, Outlook or Apple Calendar");
+            tips.SetToolTip(export, "Save exams, homework and study sessions for Google Calendar, Outlook or Apple Calendar");
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 4; i++) top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             top.Controls.Add(prev, 0, 0); top.Controls.Add(next, 1, 0); top.Controls.Add(today, 2, 0);
-            top.Controls.Add(monthLabel, 3, 0); top.Controls.Add(addExam, 4, 0); top.Controls.Add(export, 5, 0);
+            top.Controls.Add(monthLabel, 3, 0); top.Controls.Add(addExam, 4, 0); top.Controls.Add(addHomework, 5, 0);
+            top.Controls.Add(import, 6, 0); top.Controls.Add(export, 7, 0);
 
             // the selected day's details
             var side = new Panel { Dock = DockStyle.Right, Width = 320, Padding = new Padding(16, 8, 16, 12) };
@@ -359,13 +375,16 @@ namespace StudyNotes
                         TextRenderer.DrawText(g, corner, fItem, cr, cornerColor, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                     }
 
-                    // exams, then planned sessions
-                    var lines = new List<Tuple<string, Color, bool, bool>>(); // text, colour, is exam, done
+                    // exams, homework, then planned sessions
+                    var lines = new List<Tuple<string, Color, int, bool>>(); // text, colour, kind (0 exam, 1 homework, 2 session), done
                     foreach (var s in data.Subjects)
                         foreach (var ex in s.Exams ?? new List<Exam>())
-                            if (ex.When() == day) lines.Add(Tuple.Create(ex.Label(s), Theme.SubjectColor(s, SubjectIndex(s)), true, false));
+                            if (ex.When() == day) lines.Add(Tuple.Create(ex.Label(s), Theme.SubjectColor(s, SubjectIndex(s)), 0, false));
+                    foreach (var s in data.Subjects)
+                        foreach (var h in s.Homework ?? new List<HomeworkItem>())
+                            if (h.When() == day) lines.Add(Tuple.Create(h.Label(s), Theme.SubjectColor(s, SubjectIndex(s)), 1, h.Done));
                     foreach (var p in sessions.Where(x => x.Date == day))
-                        lines.Add(Tuple.Create(p.Label, Theme.SubjectColor(p.Subject, SubjectIndex(p.Subject)), false, p.Done));
+                        lines.Add(Tuple.Create(p.Label, Theme.SubjectColor(p.Subject, SubjectIndex(p.Subject)), 2, p.Done));
                     int lh = (int)(19 * k), y = numRect.Bottom + (int)(2 * k);
                     int room = Math.Max(0, (cell.Bottom - (int)(4 * k) - y) / lh);
                     for (int j = 0; j < lines.Count && j < room; j++)
@@ -378,10 +397,25 @@ namespace StudyNotes
                             TextRenderer.DrawText(g, "+" + (lines.Count - j) + " more", fItem, lr, Theme.SubText, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                             break;
                         }
-                        if (line.Item3)
+                        if (line.Item3 == 0)
                         {
                             Theme.FillRound(g, lr, 4 * k, line.Item2);
                             TextRenderer.DrawText(g, line.Item1, fItem, Rectangle.Inflate(lr, -(int)(4 * k), 0), Theme.TextOn(line.Item2), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                        }
+                        else if (line.Item3 == 1)
+                        {
+                            // homework: a small box in the subject's colour, ticked when done
+                            float box = 9 * k;
+                            var br = new RectangleF(lr.Left + 1.5f * k, lr.Top + (lr.Height - box) / 2, box, box);
+                            g.SmoothingMode = SmoothingMode.AntiAlias;
+                            var c = line.Item4 ? Theme.Blend(line.Item2, back, 0.4) : line.Item2;
+                            using (var pen = new Pen(c, 1.5f * k)) g.DrawRectangle(pen, br.X, br.Y, br.Width, br.Height);
+                            if (line.Item4)
+                                using (var pen = new Pen(c, 1.5f * k))
+                                    g.DrawLines(pen, new[] { new PointF(br.Left + 2 * k, br.Top + box / 2), new PointF(br.Left + box * 0.42f, br.Bottom - 2 * k), new PointF(br.Right - 1.5f * k, br.Top + 2 * k) });
+                            g.SmoothingMode = SmoothingMode.None;
+                            var tr = Rectangle.FromLTRB(lr.Left + (int)(15 * k), lr.Top, lr.Right, lr.Bottom);
+                            TextRenderer.DrawText(g, line.Item1, fItem, tr, line.Item4 ? Theme.SubText : Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                         }
                         else
                         {
@@ -415,6 +449,14 @@ namespace StudyNotes
             foreach (var s in data.Subjects)
                 foreach (var ex in s.Exams ?? new List<Exam>())
                     if (ex.When() == selected) exams.Add(Tuple.Create(s, ex));
+            var homework = new List<Tuple<Subject, HomeworkItem>>();
+            var overdue = new List<Tuple<Subject, HomeworkItem>>();
+            foreach (var s in data.Subjects)
+                foreach (var h in s.Homework ?? new List<HomeworkItem>())
+                {
+                    if (h.When() == selected) homework.Add(Tuple.Create(s, h));
+                    else if (selected == DateTime.Today && !h.Done && h.When() < DateTime.Today) overdue.Add(Tuple.Create(s, h));
+                }
             var plan = sessions.Where(x => x.Date == selected).ToList();
             var log = data.Day(selected);
             int dueN;
@@ -432,6 +474,16 @@ namespace StudyNotes
                     row.Controls.Add(Link("Remove", () => RemoveExam(s, ex)));
                     dayItems.Controls.Add(row);
                 }
+            }
+            if (homework.Count > 0)
+            {
+                Heading("Homework due");
+                foreach (var t in homework) HomeworkRow(w, t.Item1, t.Item2, false);
+            }
+            if (overdue.Count > 0)
+            {
+                Heading("Homework overdue");
+                foreach (var t in overdue.OrderBy(x => x.Item2.When())) HomeworkRow(w, t.Item1, t.Item2, true);
             }
             if (plan.Count > 0)
             {
@@ -467,11 +519,23 @@ namespace StudyNotes
                 dayItems.Controls.Add(row);
             }
             if (dayItems.Controls.Count == 0)
-                AddNote(selected < DateTime.Today ? "Nothing on this day." : "Nothing planned. Double-click a day, or use Add exam, to add an exam; review sessions are then planned for you.");
+                AddNote(selected < DateTime.Today ? "Nothing on this day." : "Nothing planned. Double-click a day, or use Add exam, to add an exam; review sessions are then planned for you. Add homework the same way, or import dates from a syllabus.");
             Theme.Apply(dayItems);
             foreach (var l in dayItems.Controls.OfType<FlowLayoutPanel>().SelectMany(r => r.Controls.OfType<LinkLabel>()))
                 l.LinkColor = l.ActiveLinkColor = Theme.Accent;
             dayItems.ResumeLayout();
+        }
+
+        void HomeworkRow(int w, Subject s, HomeworkItem h, bool showDate)
+        {
+            var row = Row(w);
+            var cb = new CheckBox { Text = h.Label(s) + (showDate ? " (" + h.When().Value.ToString("d MMM") + ")" : ""), Checked = h.Done, AutoSize = true, Margin = new Padding(0, 3, 8, 0) };
+            cb.CheckedChanged += (o, e) => { h.Done = cb.Checked; save(); grid.Invalidate(); };
+            tips.SetToolTip(cb, "Tick it when it's done.");
+            row.Controls.Add(cb);
+            row.Controls.Add(Link("Change", () => EditHomework(s, h)));
+            row.Controls.Add(Link("Remove", () => RemoveHomework(s, h)));
+            dayItems.Controls.Add(row);
         }
 
         FlowLayoutPanel Row(int w)
@@ -537,30 +601,86 @@ namespace StudyNotes
             Reload();
         }
 
+        // ── homework ──
+
+        void AddHomework(DateTime day)
+        {
+            if (data.Subjects.Count == 0) { MessageBox.Show(this, "Add a subject first, then you can give it homework.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            if (day < DateTime.Today) day = DateTime.Today.AddDays(7);
+            using (var d = new ExamDialog("Add homework", data.Subjects, null, "Homework", day, true))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                d.Subject.Homework.Add(new HomeworkItem { Name = d.ExamName, Due = d.Date.ToString("yyyy-MM-dd") });
+                save();
+                Select(d.Date);
+                Reload();
+            }
+        }
+
+        void EditHomework(Subject s, HomeworkItem h)
+        {
+            using (var d = new ExamDialog("Change homework", data.Subjects, s, h.Name, h.When() ?? DateTime.Today, true))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                h.Name = d.ExamName;
+                h.Due = d.Date.ToString("yyyy-MM-dd");
+                if (d.Subject != s) { s.Homework.Remove(h); d.Subject.Homework.Add(h); }
+                save();
+                Select(d.Date);
+                Reload();
+            }
+        }
+
+        void RemoveHomework(Subject s, HomeworkItem h)
+        {
+            if (MessageBox.Show(this, "Remove " + h.Label(s) + ", due " + h.When().Value.ToString("d MMMM") + "?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            s.Homework.Remove(h);
+            save();
+            Reload();
+        }
+
+        void ImportDates()
+        {
+            if (data.Subjects.Count == 0) { MessageBox.Show(this, "Add a subject first, then you can import its exam and homework dates.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            using (var d = new DateImportDialog(data))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                int n = d.AddChosen();
+                if (n == 0) return;
+                save();
+                var first = d.FirstAdded;
+                Reload();
+                if (first.HasValue) Select(first.Value);
+            }
+        }
+
         void Export()
         {
-            if (!data.Subjects.Any(s => s.Exams != null && s.Exams.Count > 0))
+            bool anyExam = data.Subjects.Any(s => s.Exams != null && s.Exams.Count > 0);
+            bool anyHomework = data.Subjects.Any(s => s.Homework != null && s.Homework.Any(h => !h.Done));
+            if (!anyExam && !anyHomework)
             {
-                MessageBox.Show(this, "There are no exams to export yet. Add an exam first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "There's nothing to export yet. Add an exam or homework first.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            bool withSessions;
-            using (var q = new ExportCalendarDialog())
+            bool withSessions, withHomework;
+            using (var q = new ExportCalendarDialog(anyHomework))
             {
                 if (q.ShowDialog(this) != DialogResult.OK) return;
                 withSessions = q.IncludeSessions;
+                withHomework = q.IncludeHomework;
             }
             using (var d = new SaveFileDialog { Title = "Export to calendar", Filter = "Calendar file (*.ics)|*.ics", FileName = "Study Notes exams.ics" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    System.IO.File.WriteAllText(d.FileName, Planner.ToIcs(data, withSessions), new UTF8Encoding(false));
+                    System.IO.File.WriteAllText(d.FileName, Planner.ToIcs(data, withSessions, withHomework), new UTF8Encoding(false));
                     MessageBox.Show(this, "Saved. To add it:\n\n" +
                         "Google Calendar: Settings > Import & export > Import, and choose this file.\n" +
                         "Outlook: open the file, or File > Open & Export > Import/Export.\n" +
                         "Apple Calendar: File > Import.\n\n" +
-                        "Export again after you add or change exams.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        "Export again after you add or change exams or homework.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
@@ -578,10 +698,11 @@ namespace StudyNotes
 
     public class ExportCalendarDialog : BaseDialog
     {
-        readonly CheckBox sessions;
+        readonly CheckBox sessions, homework;
         public bool IncludeSessions { get { return sessions.Checked; } }
+        public bool IncludeHomework { get { return homework != null && homework.Checked; } }
 
-        public ExportCalendarDialog() : base("Export to calendar", 400)
+        public ExportCalendarDialog(bool hasHomework) : base("Export to calendar", 400)
         {
             var l = new Label { Text = "Your exams will be saved as a calendar file (.ics) for Google Calendar, Outlook or Apple Calendar.", AutoSize = true, MaximumSize = new Size(400, 0), Margin = new Padding(0, 0, 0, 8) };
             Body.Controls.Add(l);
@@ -589,6 +710,12 @@ namespace StudyNotes
             sessions = new CheckBox { Text = "Include the planned review sessions", Checked = true, AutoSize = true };
             Body.Controls.Add(sessions);
             Body.SetColumnSpan(sessions, 2);
+            if (hasHomework)
+            {
+                homework = new CheckBox { Text = "Include homework that isn't done yet", Checked = true, AutoSize = true };
+                Body.Controls.Add(homework);
+                Body.SetColumnSpan(homework, 2);
+            }
             ResumeLayout(false);
         }
     }

@@ -119,6 +119,9 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 BuildImportMenu(),
                 Item("Export note (PDF, RTF, text)...", Keys.Control | Keys.E, ExportNote),
+                new ToolStripSeparator(),
+                Item("Back up to a file...", Keys.None, BackUp),
+                Item("Restore from a backup...", Keys.None, Restore),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
                 new ToolStripSeparator(),
                 Item("Exit", Keys.Alt | Keys.F4, Close),
@@ -448,6 +451,7 @@ namespace StudyNotes
                 Item("Rename...", Keys.None, RenameSubject, "F2"),
                 BuildColorMenu(),
                 Item("Add exam...", Keys.None, AddExamForSubject),
+                Item("Add homework...", Keys.None, AddHomeworkForSubject),
                 Item("Exams and study plan (Calendar)...", Keys.None, OpenCalendar),
                 new ToolStripSeparator(),
                 Item("Review this subject", Keys.None, () => OpenReview(curSubject)),
@@ -938,6 +942,125 @@ namespace StudyNotes
             UpdateStatus();
         }
 
+        void AddHomeworkForSubject()
+        {
+            if (curSubject == null) return;
+            using (var d = new ExamDialog("Add homework", data.Subjects, curSubject, "Homework", DateTime.Today.AddDays(7), true))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Subject == null) return;
+                d.Subject.Homework.Add(new HomeworkItem { Name = d.ExamName, Due = d.Date.ToString("yyyy-MM-dd") });
+            }
+            SaveAll();
+        }
+
+        void ImportDates()
+        {
+            SaveCurrent();
+            ImportSubject();
+            RefreshSubjects();
+            using (var d = new DateImportDialog(data))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                int n = d.AddChosen();
+                if (n == 0) return;
+                SaveAll();
+                subjectList.Invalidate();
+                if (MessageBox.Show(this, "Added " + n + (n == 1 ? " date" : " dates") + ". Open the calendar to see them?", "Import dates", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    OpenCalendar();
+            }
+        }
+
+        // ── backup ──
+
+        static string Summary(AppData a)
+        {
+            int notes = a.Subjects.Sum(s => s.Notes.Count);
+            DateTime last = DateTime.MinValue, m;
+            foreach (var n in a.Subjects.SelectMany(s => s.Notes))
+                if (DateTime.TryParse(n.Modified, out m) && m > last) last = m;
+            return a.Subjects.Count + (a.Subjects.Count == 1 ? " subject, " : " subjects, ") + notes + (notes == 1 ? " note" : " notes") +
+                (last > DateTime.MinValue ? ", last edited " + last.ToString("d MMM yyyy, h:mm tt") : "");
+        }
+
+        void BackUp()
+        {
+            SaveCurrent();
+            using (var d = new SaveFileDialog
+            {
+                Title = "Back up to a file",
+                Filter = "Study Notes backup (*.studynotes)|*.studynotes",
+                FileName = "Study Notes backup " + DateTime.Today.ToString("yyyy-MM-dd") + ".studynotes",
+            })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    Storage.SaveTo(data, d.FileName);
+                    MessageBox.Show(this, "Saved " + Summary(data) + ".\n\n" +
+                        "To use your notes on another PC, copy this file there (on a USB stick, by email or in a cloud folder), " +
+                        "then use File > Restore from a backup.", "Backed up", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "The backup couldn't be saved.\n\n" + ex.Message, "Back up", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        void Restore()
+        {
+            SaveCurrent();
+            string path;
+            using (var d = new OpenFileDialog { Title = "Restore from a backup", Filter = "Study Notes backup (*.studynotes;*.json)|*.studynotes;*.json|All files (*.*)|*.*" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                path = d.FileName;
+            }
+            AppData b;
+            try { b = Storage.LoadFrom(path); }
+            catch (Exception)
+            {
+                MessageBox.Show(this, "That file isn't a Study Notes backup, or it's damaged.", "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            string safety = Path.Combine(Storage.Folder, "before-restore-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json");
+            var answer = MessageBox.Show(this,
+                "Replace the notes on this PC with the backup?\n\n" +
+                "Backup: " + Summary(b) + "\n" +
+                "This PC: " + Summary(data) + "\n\n" +
+                "Your flashcard progress, exams, homework and study history come from the backup too. " +
+                "Appearance settings stay as they are on this PC.\n\n" +
+                "Your current notes are saved first, so you can go back:\n" + safety,
+                "Restore", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes) return;
+            try
+            {
+                Directory.CreateDirectory(Storage.Folder);
+                Storage.SaveTo(data, safety);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Your current notes couldn't be saved first, so nothing was changed.\n\n" + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            dirty = false;
+            LoadNote(null);
+            data.Subjects = b.Subjects;
+            data.Cards = b.Cards;
+            data.Log = b.Log;
+            data.PlanDone = b.PlanDone;
+            data.Index = null;
+            data.Fix();
+            Storage.Save(data);
+            if (Filtering) { loading = true; searchBox.Text = ""; tagBox.SelectedIndex = 0; loading = false; }
+            curSubject = data.Subjects.FirstOrDefault();
+            RefreshSubjects();
+            SubjectSelected(null, EventArgs.Empty);
+            RefreshTags();
+            UpdateStatus();
+            MessageBox.Show(this, "Restored " + Summary(data) + ".", "Restored", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         void OpenCalendar()
         {
             SaveCurrent();
@@ -1185,6 +1308,8 @@ namespace StudyNotes
                 Item("Flashcards from Quizlet or Anki...", Keys.None, ImportFlashcards),
                 Item("Document (Word, Google Docs, text)...", Keys.None, ImportDocument),
                 Item("Photos of notes (reads the text)...", Keys.None, ImportPhotos),
+                new ToolStripSeparator(),
+                Item("Exam and homework dates (syllabus, .ics)...", Keys.None, ImportDates),
             });
             return m;
         }
