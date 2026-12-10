@@ -33,7 +33,18 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 |---|---|
 | Program.cs | Assembly version attributes, Main, single-instance mutex, `--after-update` |
 | Model.cs | Data classes, Settings, Storage (honours the `STUDYNOTES_DATA` env var) |
-| MainForm.cs | Main window, toolbar, editor; hosts the sidebar and Home |
+| MainForm.cs | Main window, toolbar, menus, LoadNote/SaveCurrent; hosts the sidebar and Home (partial class, with the next files) |
+| Editor.cs | `NoteEditor` (RichEdit 5): `Raw`, overlay painting, `MarginDown`, TOM helpers (SizeAt, SetHidden), `Folds` |
+| EditorMenu.cs | Editor right-click menu, inserting tables/callouts/dates/dividers, table rows, maths typing, equations |
+| Blocks.cs | RTF builders and colours for tables, callout boxes and dividers |
+| Slash.cs | The "/" quick insert menu (`SlashPopup`, never activated) |
+| Outline.cs | Heading scan, folding, `OutlinePanel`, word count and reading time |
+| Spell.cs | `Spelling` (Windows ISpellChecker COM), squiggles, own dictionary (`AppData.Dictionary`) |
+| MathRender.cs | Simple LaTeX to a picture (box layout), `EquationDialog` |
+| Templates.cs | Note templates (Cornell, lab report, essay plan, vocabulary, chapter summary) |
+| History.cs | Version history files (`history\<noteId>\`), `HistoryForm` |
+| Trash.cs | `TrashForm`, TrashNote/TrashSubject/RestoreItem |
+| SplitView.cs | `Pane` (one editor with its title), split view, `LayoutEditor`/`SetEditorRect` |
 | Sidebar.cs | `NavTree`: the sidebar (Home row, subjects that open to topics and notes, search results, drag and drop) |
 | Home.cs | `HomeView`: the Home page, its widget cards and Customize mode; talks to MainForm through `IHomeHost` |
 | Theme.cs | Palettes, accents, fonts, icon glyphs, custom renderer, dark title bar and scrollbars |
@@ -126,6 +137,29 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Home's Customize and card edit buttons take the crossfade's "before" snapshot on mouse down (`HomeView.Prepare`),
   and toggling Customize rebuilds only the greeting and the (kept) settings card; a full rebuild of every card
   was most of the delay.
+- **Editor positions (1.7)**: `RichTextBox.Text` drops table markers and hidden text, so any position maths
+  uses `editor.Raw` (EM_GETTEXTEX GT_RAWTEXT; rows are U+FFF9 ... U+0007 per cell ... U+FFFB, pictures U+FFFC,
+  `\r` turned into `\n`) or the cached `EditorRaw` (cleared in OnEditorTextChanged). RichEdit widens a
+  selection that touches a table row's markers to whole rows; `FixTextColors` must not recolour widened
+  selections (it painted callout titles in the text colour).
+- **Blocks**: tables and callouts are RichEdit tables (`Blocks.cs`); their colours are note colours, in
+  `Blocks.Stored()/Display()` at the end of StoredColors/DisplayColors. DisplayColors nudges clashing display
+  colours by one step of blue and is cached; build RTF with `Theme.BlockDisplay(c)`. RichEdit ignores the
+  text colour in a very dark shaded cell (below about grey 55) and draws all its text in the inverse of the
+  cell colour, so dark-theme box and header colours are lightened until `LightEnoughCell`.
+- **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
+  at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
+  `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
+  Folding clears undo. Hidden text was tried first, but RichEdit still draws hidden table rows as empty boxes.
+- Each pane's editor is wired in `CreatePane`, every handler guarded with `if (ed != editor) return;`
+  (`editor`, `titleBox`, ... always point at the active pane). The same note never opens in both panes.
+- Deleting a note or subject moves it to `AppData.Trash` (30 days, `TrashItem.Days`); `AppData.Fix` drops
+  expired items. Version history keeps a copy when the newest is over 10 minutes old (`History.BeforeSave`).
+- Off-screen harness (scratch `quietmain.ps1`): PowerShell loads RichEdit 2.0 unless it first calls
+  `[AppContext]::SetSwitch('Switch.System.Windows.Forms.DoNotLoadLatestRichEditControl', $false)`; with 2.0
+  tables lose their borders and a save corrupts the note.
+- Some new files were written with LF endings; before committing run every src file through a CRLF,
+  UTF-8-without-BOM normalizer. Never `Get-Content | Set-Content` without `-Encoding`: it reads UTF-8 as ANSI.
 - Unhandled errors go to `Program.Report`, which also appends the stack trace to `errors.log` in the
   data folder. Ask the owner for that file when they report an error.
 - **Animations**: transitions draw on a layered `Curtain` window from PrintWindow(PW_RENDERFULLCONTENT)

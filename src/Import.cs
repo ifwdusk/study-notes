@@ -157,6 +157,15 @@ namespace StudyNotes
             r.SelectedRtf = Pictures.ToRtf(img);
         }
 
+        /// A table or box (Blocks RTF) on its own line.
+        public void Block(string rtf)
+        {
+            NextParagraph();
+            r.Select(r.TextLength, 0);
+            r.SelectedRtf = rtf;
+            first = true; // the block ends with its own empty paragraph
+        }
+
         public bool IsEmpty { get { return r.TextLength == 0; } }
         public string StoredRtf { get { return Theme.ToStoredRtf(r.Rtf); } }
         public string PlainText { get { return r.Text; } }

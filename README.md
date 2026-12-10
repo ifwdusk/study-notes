@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->_No beta right now._<!-- /beta -->
+<!-- beta -->**[Try the beta: 1.7 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.7-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -15,9 +15,16 @@ Click **More info**, then **Run anyway**.
 
 ## What it does
 
-- **Home page** with today's study time, your streak, cards due, upcoming exams, recent and pinned notes and a scratchpad; customize which cards it shows
-- **Notes** organised by subject and topic in one sidebar, with text colours, highlights in six colours, and small comments under any line
+- **Home page** with today's study time, your streak, cards due, upcoming exams, recent and favourite notes and a scratchpad; customize which cards it shows
+- **Notes** organised by subject and topic in one sidebar (pin notes to the top), with text colours, highlights in six colours, and small comments under any line
 - **Pictures** (paste or drag them in) and **checklists** you tick off
+- **Tables**, coloured **callout boxes** (Key idea, Definition, Exam tip, Common mistake) and **equations** (type `x^2` or simple LaTeX)
+- Type **/** for a quick menu of headings, lists, tables, callouts, flashcards, pictures and dates; **right-click** for everything else
+- **Headings that fold** up their section, an **outline** of every heading beside the note, and a word count with reading time
+- **Templates**: Cornell notes, lab report, essay plan, vocabulary list and chapter summary
+- **Spell check** with your own dictionary for subject words
+- **Split view** for two notes side by side
+- **Version history** of each note with restore, and a **Trash** that keeps deleted notes and subjects for 30 days
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
 - **Flashcards** written right in your notes (`term :: answer` or `{{cloze}}`), reviewed with spaced repetition
 - **Quiz** and **self-test** modes

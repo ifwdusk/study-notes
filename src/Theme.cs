@@ -160,7 +160,7 @@ namespace StudyNotes
             int v = c.ToArgb();
             if (v == Text.ToArgb() || v == CommentColor.ToArgb()) return true;
             for (int i = 0; i < TextColorNames.Length; i++) if (TextColor(i).ToArgb() == v) return true;
-            return false;
+            return Blocks.IsBlockText(c);
         }
 
         /// A subject's colour, tuned so it reads well on the current sidebar.
@@ -234,14 +234,38 @@ namespace StudyNotes
 
         static Color[] StoredColors()
         {
-            return new[] { CanonText, CanonIn, CanonComment }.Concat(HiLightSet).Concat(TxLightSet).ToArray();
+            return new[] { CanonText, CanonIn, CanonComment }.Concat(HiLightSet).Concat(TxLightSet).Concat(Blocks.Stored()).ToArray();
         }
 
+        static Color[] displayCache;
+        static string displayKey;
+
+        /// The theme's colour for each stored colour. Every entry must differ from the others, or
+        /// saving couldn't tell them apart, so a clash is nudged by one step of blue.
         static Color[] DisplayColors()
         {
-            return new[] { Text, Input, CommentColor }
+            string key = P.Name + "|" + ToHex(Input) + ToHex(Text) + ToHex(CommentColor);
+            if (displayCache != null && displayKey == key) return displayCache;
+            var list = new[] { Text, Input, CommentColor }
                 .Concat(HighlightNames.Select((n, i) => HighlightColor(i)))
-                .Concat(TextColorNames.Select((n, i) => TextColor(i))).ToArray();
+                .Concat(TextColorNames.Select((n, i) => TextColor(i)))
+                .Concat(Blocks.Display()).ToArray();
+            for (int i = 1; i < list.Length; i++)
+                for (int guard = 0; guard < 20 && list.Take(i).Any(c => c.ToArgb() == list[i].ToArgb()); guard++)
+                    list[i] = Color.FromArgb(255, list[i].R, list[i].G, list[i].B < 255 ? list[i].B + 1 : list[i].B - 1);
+            displayCache = list;
+            displayKey = key;
+            return list;
+        }
+
+        /// A block colour as it's shown, after any nudge DisplayColors made.
+        public static Color BlockDisplay(Color c)
+        {
+            var d = DisplayColors();
+            int start = 3 + HighlightNames.Length + TextColorNames.Length, v = c.ToArgb();
+            var plain = Blocks.Display().ToArray();
+            for (int i = 0; i < plain.Length; i++) if (plain[i].ToArgb() == v) return d[start + i];
+            return c;
         }
 
         public static string ToDisplayRtf(string rtf)
@@ -497,6 +521,9 @@ namespace StudyNotes
         static void ApplyTo(Control c)
         {
             SwapFont(c);
+            // text boxes get the app's themed Cut / Copy / Paste menu instead of Windows' plain one
+            var tbb = c as TextBoxBase;
+            if (tbb != null && tbb.ContextMenuStrip == null && !(c is NoteEditor)) tbb.ContextMenuStrip = TextMenu.Shared;
             string tag = c.Tag as string;
             if (c is ToolStrip)
             {

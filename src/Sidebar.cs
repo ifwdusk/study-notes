@@ -86,7 +86,7 @@ namespace StudyNotes
                     var s = data.Subjects[i];
                     Items.Add(new Row { Kind = Kind.Subject, Subject = s, Color = i });
                     if (s.Collapsed) continue;
-                    var byTime = s.Notes.OrderByDescending(n => n.Modified).ToList();
+                    var byTime = s.Notes.OrderByDescending(n => n.PinTop).ThenByDescending(n => n.Modified).ToList(); // pinned notes first
                     foreach (var t in s.Topics)
                     {
                         Items.Add(new Row { Kind = Kind.Topic, Subject = s, Topic = t, Depth = 1, Color = i });
@@ -510,6 +510,15 @@ namespace StudyNotes
             int x = b.Left + indent + (int)(4 * k), w = b.Right - (int)(16 * k) - x;
             var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             string title = (n.Pinned ? "★ " : "") + n.Title;
+            if (n.PinTop)
+            {
+                // a small pin in front of notes pinned to the top
+                int pw = (int)(16 * k);
+                var pr = new Rectangle(x - (int)(2 * k), b.Top + (Previews ? (b.Height - NoteTitle.Height - NotePreview.Height) / 2 - (int)(1 * k) : 0), pw, Previews ? NoteTitle.Height : b.Height);
+                TextRenderer.DrawText(g, Theme.HasIcons ? "\uE718" : "^", Theme.HasIcons ? Theme.IconFont(8.5f) : Small, pr, Theme.Accent, back, TextFormatFlags.NoPrefix | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                x += pw;
+                w -= pw;
+            }
             if (!Previews)
             {
                 int ww = TextRenderer.MeasureText(g, when, Small, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;

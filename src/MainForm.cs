@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace StudyNotes
 {
-    public class MainForm : Form, IHomeHost
+    public partial class MainForm : Form, IHomeHost
     {
         const string AppName = "Study Notes";
         static Font BodyFont { get { return Theme.BodyFont; } }
@@ -129,10 +129,13 @@ namespace StudyNotes
             {
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
+                TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
                 BuildImportMenu(),
                 Item("Export note (PDF, RTF, text)...", Keys.Control | Keys.E, ExportNote),
+                Item("Version history of this note...", Keys.Control | Keys.H, OpenHistory, null, false, typeof(HistoryForm)),
                 new ToolStripSeparator(),
+                Item("Trash...", Keys.None, OpenTrash, null, false, typeof(TrashForm)),
                 Item("Back up to a file...", Keys.None, BackUp),
                 Item("Restore from a backup...", Keys.None, Restore),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
@@ -149,6 +152,11 @@ namespace StudyNotes
                 Item("Bold", Keys.Control | Keys.B, () => ToggleStyle(FontStyle.Bold)),
                 Item("Italic", Keys.Control | Keys.I, () => ToggleStyle(FontStyle.Italic)),
                 Item("Underline", Keys.Control | Keys.U, () => ToggleStyle(FontStyle.Underline)),
+                Item("Strikethrough", Keys.Control | Keys.Shift | Keys.X, () => ToggleStyle(FontStyle.Strikeout)),
+                Item("Superscript (x²)", Keys.Control | Keys.Oemplus | Keys.Shift, () => SetScript(1), "Ctrl+Shift+="),
+                Item("Subscript (H₂O)", Keys.Control | Keys.Oemplus, () => SetScript(-1), "Ctrl+="),
+                Item("Clear formatting", Keys.Control | Keys.Space, ClearFormatting, "Ctrl+Space"),
+                new ToolStripSeparator(),
                 Item("Bullet list", Keys.Control | Keys.Shift | Keys.L, ToggleBullet),
                 Item("Checklist", Keys.Control | Keys.Shift | Keys.K, ToggleChecklist),
                 Item("Text colour", Keys.Control | Keys.Shift | Keys.C, ToggleTextColor),
@@ -156,6 +164,11 @@ namespace StudyNotes
                 Item("Add comment under the line...", Keys.Control | Keys.Shift | Keys.M, AddComment),
                 new ToolStripSeparator(),
                 Item("Insert picture...", Keys.Control | Keys.Shift | Keys.P, InsertPictureFromFile),
+                Item("Insert table", Keys.Control | Keys.Shift | Keys.T, () => InsertTable(3, 3)),
+                Item("Insert equation...", Keys.Control | Keys.Shift | Keys.E, InsertEquation),
+                Item("Insert today's date", Keys.Control | Keys.Shift | Keys.D1, InsertDate, "Ctrl+Shift+1"),
+                CalloutMenu(),
+                new ToolStripSeparator(),
                 Item("Insert flashcard line", Keys.Control | Keys.Shift | Keys.F, InsertCardTemplate),
                 Item("Hide selection for self-test  {{ }}", Keys.Control | Keys.Shift | Keys.B, WrapCloze),
             });
@@ -194,6 +207,15 @@ namespace StudyNotes
             {
                 Item("Home", Keys.Alt | Keys.Home, () => ShowHome(true), "Alt+Home"),
                 new ToolStripSeparator(),
+                CheckItem("Outline", Keys.Control | Keys.Shift | Keys.O, () => data.Settings.ShowOutline, ToggleOutline),
+                CheckItem("Split view", Keys.Control | Keys.OemPipe, () => SplitOpen, ToggleSplit, "Ctrl+\\"),
+                Item("Fold all sections", Keys.Control | Keys.Shift | Keys.OemOpenBrackets, () => FoldAll(true), "Ctrl+Shift+["),
+                Item("Unfold all sections", Keys.Control | Keys.Shift | Keys.OemCloseBrackets, () => FoldAll(false), "Ctrl+Shift+]"),
+                new ToolStripSeparator(),
+                CheckItem("Check spelling", Keys.None, () => !data.Settings.NoSpellCheck, ToggleSpelling),
+                CheckItem("Maths as you type (x^2, \\pi)", Keys.None, () => !data.Settings.NoMathTyping, () => { data.Settings.NoMathTyping = !data.Settings.NoMathTyping; Storage.Save(data); }),
+                CheckItem("Quick insert menu (type /)", Keys.None, () => !data.Settings.NoSlashMenu, () => { data.Settings.NoSlashMenu = !data.Settings.NoSlashMenu; Storage.Save(data); }),
+                new ToolStripSeparator(),
                 Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,", false, typeof(AppearanceDialog)),
                 themeMenu,
                 darkItem,
@@ -208,6 +230,7 @@ namespace StudyNotes
                 Item("Check for updates", Keys.None, () => CheckForUpdates(false)),
                 Item("About", Keys.None, () => ShowInfo("About " + AppName, AppName + " " + Updater.VersionText(Updater.CurrentVersion) + "\n\nA simple note-taking and study app.\n\nYour notes are saved automatically to:\n" + Storage.Folder + "\n\nA backup copy (data.backup.json) is kept in the same folder.")),
             });
+            view.DropDownOpening += (o, a) => RefreshChecks();
             menu.Items.AddRange(new ToolStripItem[] { file, format, study, view, help });
         }
 
@@ -339,6 +362,7 @@ namespace StudyNotes
             tagBox.SelectedIndexChanged += (s, e) => { if (!loading) { SaveCurrent(); RefreshNotes(); } };
             searchBox = new ToolStripTextBox { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Width = 220, ToolTipText = "Search all notes (Ctrl+F)" };
             searchBox.TextChanged += (s, e) => { SaveCurrent(); RefreshNotes(); };
+            searchBox.TextBox.ContextMenuStrip = TextMenu.Shared;
             searchBox.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Escape) { searchBox.Text = ""; e.SuppressKeyPress = true; editor.Focus(); }
@@ -382,55 +406,17 @@ namespace StudyNotes
             BuildContextMenus();
             split.Panel1.Controls.Add(nav);
 
-            // editor side
+            // editor side: one pane, or two side by side in split view (SplitView.cs)
             editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 20, 0, 8), Tag = "input" };
-            headPanel = new Panel { Dock = DockStyle.Top, Height = 80, Tag = "input" };
-            titleBox = new TextBox { Dock = DockStyle.Top, BorderStyle = BorderStyle.None, Font = Theme.TitleFont };
-            Theme.KeepFont.Add(titleBox);
-            titleBox.TextChanged += (s, e) =>
-            {
-                if (loading || curNote == null) return;
-                curNote.Title = titleBox.Text.Trim().Length == 0 ? "Untitled note" : titleBox.Text.Trim();
-                MarkDirty();
-                nav.Invalidate();
-            };
-            titleBox.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
-            metaLabel = new Label { Dock = DockStyle.Top, Height = 30, Tag = "sub", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 0, 4) };
-            editor = new NoteEditor
-            {
-                Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Font = BodyFont, AcceptsTab = true,
-                DetectUrls = true, HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical, BulletIndent = 14
-            };
-            editor.TextChanged += (s, e) => { if (!loading && curNote != null) MarkDirty(); };
-            editor.KeyDown += EditorKeyDown;
-            editor.MouseMove += EditorMouseMove;
-            editor.MouseUp += EditorMouseUp;
-            editor.PastingImage += img => { if (CanFormat) InsertPicture(img); };
-            editor.AllowDrop = true;
-            editor.DragEnter += EditorDragEnter;
-            editor.DragDrop += EditorDragDrop;
-            editor.MouseLeave += (s, e) => ClearCommentShade();
-            editor.VScroll += (s, e) => ClearCommentShade();
-            editor.TextChanged += (s, e) => ClearCommentShade();
-            editor.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
-            emptyHint = new Label
-            {
-                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f),
-                Text = "No note selected."
-            };
-            editorGap = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "input" };
-            headPanel.Controls.Add(editorGap);
-            headPanel.Controls.Add(metaLabel);
-            headPanel.Controls.Add(titleBox);
-            editorHost.Controls.Add(editor);
-            editorHost.Controls.Add(emptyHint);
-            editorHost.Controls.Add(headPanel);
+            paneA = CreatePane();
+            Use(paneA);
+            editorHost.Controls.Add(paneA.Host);
             home = new HomeView(this) { Dock = DockStyle.Fill, Visible = false };
             editorHost.Controls.Add(home);
             home.BringToFront();
             split.Panel2.Controls.Add(editorHost);
             editorHost.Resize += (s, e) => LayoutEditor();
-            editor.Resize += (s, e) => SetEditorRect();
+            InitEditorFeatures();
         }
 
         void BuildContextMenus()
@@ -439,6 +425,7 @@ namespace StudyNotes
             subjectMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("New note in this subject", Keys.None, () => { curTopic = null; NewNote(); }),
+                TemplateMenu("New note from template"),
                 Item("New topic...", Keys.None, () => NewTopic()),
                 new ToolStripSeparator(),
                 Item("Rename...", Keys.None, RenameSubject, "F2"),
@@ -458,6 +445,7 @@ namespace StudyNotes
             topicMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("New note in this topic", Keys.None, NewNote),
+                TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
                 Item("Rename topic...", Keys.None, RenameTopic, "F2"),
                 Item("Move up", Keys.None, () => MoveTopic(-1)),
@@ -469,15 +457,21 @@ namespace StudyNotes
             noteMenu = new ContextMenuStrip();
             var move = new ToolStripMenuItem("Move to subject");
             var moveTopic = new ToolStripMenuItem("Move to topic");
-            var pin = Item("Pin to Home", Keys.None, TogglePin);
+            var pin = Item("Add to favourites", Keys.None, TogglePin);
+            var pinTop = Item("Pin to top", Keys.None, TogglePinTop);
             noteMenu.Items.AddRange(new ToolStripItem[]
             {
+                Item("Open in split view", Keys.None, () => OpenSplit(curNote)),
                 Item("Rename", Keys.None, () => { titleBox.Focus(); titleBox.SelectAll(); }, "F2"),
+                Item("Duplicate", Keys.None, DuplicateNote),
+                new ToolStripSeparator(),
+                pinTop,
                 pin,
                 moveTopic,
                 move,
                 new ToolStripSeparator(),
                 Item("Self-test this note", Keys.None, OpenSelfTest),
+                Item("Version history...", Keys.None, OpenHistory),
                 Item("Export...", Keys.None, ExportNote),
                 new ToolStripSeparator(),
                 Item("Delete note...", Keys.None, DeleteNote, "Del"),
@@ -494,7 +488,8 @@ namespace StudyNotes
                     mi.Click += (o, a) => MoveNote(curNote, target);
                     move.DropDownItems.Add(mi);
                 }
-                pin.Text = curNote.Pinned ? "Unpin from Home" : "Pin to Home";
+                pin.Text = curNote.Pinned ? "Remove from favourites" : "Add to favourites (star, shown on Home)";
+                pinTop.Text = curNote.PinTop ? "Unpin from top" : "Pin to top of " + (curTopic != null && curNote.TopicId == curTopic.Id ? "topic" : "subject");
                 moveTopic.DropDownItems.Clear();
                 var none = new ToolStripMenuItem("No topic") { Checked = curNote.TopicId == null };
                 none.Click += (o, a) => MoveNote(curNote, from, null);
@@ -745,6 +740,7 @@ namespace StudyNotes
         /// Shows the Home page in place of the editor.
         void ShowHome(bool animate)
         {
+            CloseSplit();
             SaveCurrent();
             nav.ShowHome();
             if (OnHome) return;
@@ -801,10 +797,49 @@ namespace StudyNotes
         void ShowNavMenu(Point p)
         {
             var r = nav.Selected;
-            if (r == null || nav.IndexFromPoint(p) != nav.SelectedIndex) return;
+            int at = nav.IndexFromPoint(p);
+            bool onRow = at >= 0 && at < nav.Items.Count && nav.GetItemRectangle(at).Contains(p);
+            if (r == null || !onRow || at != nav.SelectedIndex || r.Kind == NavTree.Kind.Home)
+            {
+                // the Home row, a header or the empty space below the list
+                bool home = onRow && ((NavTree.Row)nav.Items[at]).Kind == NavTree.Kind.Home;
+                DisposeMenu(blankMenu);
+                blankMenu = new ContextMenuStrip();
+                if (home)
+                {
+                    blankMenu.Items.Add(MenuItem("Open Home", () => ShowHome(true), "Alt+Home", true, ""));
+                    blankMenu.Items.Add(MenuItem("Customize Home...", () => { ShowHome(false); CustomizeHome(); }, null, true, ""));
+                    blankMenu.Items.Add(new ToolStripSeparator());
+                }
+                blankMenu.Items.Add(MenuItem("New subject...", NewSubject, "Ctrl+Shift+N", true, ""));
+                if (data.Subjects.Count > 0)
+                {
+                    blankMenu.Items.Add(MenuItem("Close all subjects", () => SetAllCollapsed(true), null, true, ""));
+                    blankMenu.Items.Add(MenuItem("Open all subjects", () => SetAllCollapsed(false), null, true, ""));
+                }
+                blankMenu.Items.Add(new ToolStripSeparator());
+                blankMenu.Items.Add(MenuItem("Trash" + (data.Trash.Count > 0 ? " (" + data.Trash.Count + ")" : "") + "...", OpenTrash, null, true, ""));
+                Theme.Apply(blankMenu);
+                GiveIcons(blankMenu);
+                blankMenu.Show(nav, p);
+                return;
+            }
             var m = r.Kind == NavTree.Kind.Subject ? subjectMenu : r.Kind == NavTree.Kind.Topic ? topicMenu : r.Kind == NavTree.Kind.Note ? noteMenu : null;
             if (m != null) m.Show(nav, p);
         }
+
+        ContextMenuStrip blankMenu;
+
+        void SetAllCollapsed(bool closed)
+        {
+            SaveCurrent();
+            foreach (var s in data.Subjects) s.Collapsed = closed;
+            Storage.Save(data);
+            RefreshNav();
+            if (curNote != null && !closed) nav.ShowNote(curNote);
+        }
+
+        void CustomizeHome() { home.StartCustomizing(); }
 
         void DeleteSelected()
         {
@@ -902,6 +937,34 @@ namespace StudyNotes
             nav.Invalidate();
         }
 
+        void TogglePinTop()
+        {
+            if (curNote == null) return;
+            curNote.PinTop = !curNote.PinTop;
+            Storage.Save(data);
+            RefreshNav();
+            nav.ShowNote(curNote);
+        }
+
+        void DuplicateNote()
+        {
+            if (curNote == null) return;
+            SaveCurrent();
+            var s = data.SubjectOf(curNote);
+            if (s == null) return;
+            var copy = new Note
+            {
+                Title = curNote.Title + " (copy)", Rtf = curNote.Rtf, PlainText = curNote.PlainText, TopicId = curNote.TopicId,
+                Comments = curNote.Comments == null ? null : curNote.Comments.Select(c => new NoteComment { Text = c.Text, Anchor = c.Anchor }).ToList(),
+                Equations = curNote.Equations == null ? null : curNote.Equations.ToList(),
+            };
+            s.Notes.Add(copy);
+            Storage.Save(data);
+            SelectNote(copy);
+            RefreshTags();
+            UpdateStatus();
+        }
+
         // ───────────────────────── Home page host ─────────────────────────
 
         AppData IHomeHost.Data { get { return data; } }
@@ -948,6 +1011,7 @@ namespace StudyNotes
 
         void LoadNote(Note n)
         {
+            if (ShownInOtherPane(n)) { Activate(Other); return; }
             loading = true;
             ClearCommentShade();
             curNote = n;
@@ -955,7 +1019,9 @@ namespace StudyNotes
             if (has && home.Visible) home.Visible = false;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
             emptyHint.Visible = !has && !home.Visible;
-            if (!has) emptyHint.Text = EmptyText();
+            if (!has) emptyHint.Text = SplitOpen && Active == paneB ? SplitHint : EmptyText();
+            editor.Folds.Clear();
+            editor.FoldNames.Clear();
             if (has)
             {
                 titleBox.Text = n.Title;
@@ -981,6 +1047,9 @@ namespace StudyNotes
             }
             dirty = false;
             loading = false;
+            rawCache = null;
+            CloseSlash();
+            if (has) RestoreFolds(); else ScanHeadings();
         }
 
         void MarkDirty()
@@ -995,8 +1064,12 @@ namespace StudyNotes
             autosave.Stop();
             if (curNote == null || !dirty) return;
             dirty = false;
-            curNote.Rtf = Theme.ToStoredRtf(editor.Rtf);
-            curNote.PlainText = editor.Text;
+            History.BeforeSave(curNote);
+            // folded sections are only taken out on screen; the note keeps them
+            string plain;
+            string rtf = FullRtf(out plain);
+            curNote.PlainText = plain;
+            curNote.Rtf = Theme.ToStoredRtf(rtf);
             curNote.Modified = DateTime.Now.ToString("s");
             data.Today().NotesEdited++;
             Storage.Save(data);
@@ -1025,6 +1098,8 @@ namespace StudyNotes
             var topic = s == null ? null : s.TopicOf(curNote);
             if (s != null) parts.Add(topic != null ? s.Name + "  \u203A  " + topic.Name : s.Name);
             parts.Add("Edited " + when);
+            string words = WordsText(curNote.PlainText);
+            if (words != null) parts.Add(words);
             if (cards > 0) parts.Add(cards + " flashcard" + (cards == 1 ? "" : "s"));
             if (tags.Count > 0) parts.Add(string.Join(" ", tags));
             metaLabel.Text = string.Join("   ·   ", parts);
@@ -1194,6 +1269,9 @@ namespace StudyNotes
             data.Cards = b.Cards;
             data.Log = b.Log;
             data.PlanDone = b.PlanDone;
+            data.Trash = b.Trash;
+            if (b.Dictionary != null && b.Dictionary.Count > 0) data.Dictionary = data.Dictionary.Union(b.Dictionary, StringComparer.OrdinalIgnoreCase).ToList();
+            CloseSplit();
             data.Index = null;
             data.Fix();
             Storage.Save(data);
@@ -1219,11 +1297,14 @@ namespace StudyNotes
         {
             if (curSubject == null) return;
             int count = curSubject.Notes.Count;
-            var r = Msg.Show(this, "Delete the subject \"" + curSubject.Name + "\"" + (count > 0 ? " and its " + count + " note" + (count == 1 ? "" : "s") : "") + "?\n\nThis can't be undone.",
-                "Delete subject", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            var r = Msg.Show(this, "Move the subject \"" + curSubject.Name + "\"" + (count > 0 ? " and its " + count + " note" + (count == 1 ? "" : "s") : "") + " to the Trash?\n\n" +
+                "You can restore it from File > Trash for " + TrashItem.Days + " days.",
+                "Delete subject", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (r != DialogResult.Yes) return;
+            SaveCurrent();
             if (curNote != null && curSubject.Notes.Contains(curNote)) { dirty = false; LoadNote(null); }
-            data.Subjects.Remove(curSubject);
+            foreach (var n in curSubject.Notes) ForgetInPanes(n);
+            TrashSubject(curSubject);
             curSubject = null;
             curTopic = null;
             Storage.Save(data);
@@ -1236,12 +1317,13 @@ namespace StudyNotes
         void DeleteNote()
         {
             if (curNote == null) return;
-            var r = Msg.Show(this, "Delete the note \"" + curNote.Title + "\"?\n\nThis can't be undone.", "Delete note",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+            var r = Msg.Show(this, "Move the note \"" + curNote.Title + "\" to the Trash?\n\nYou can restore it from File > Trash for " + TrashItem.Days + " days.", "Delete note",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (r != DialogResult.Yes) return;
+            SaveCurrent();
             var s = data.SubjectOf(curNote);
             int idx = nav.SelectedIndex;
-            if (s != null) s.Notes.Remove(curNote);
+            TrashNote(curNote);
             dirty = false;
             LoadNote(null);
             Storage.Save(data);
@@ -1319,7 +1401,7 @@ namespace StudyNotes
         void SetBlock(int level)
         {
             if (!CanFormat) return;
-            string t = editor.Text;
+            string t = editor.Raw;
             int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
             int start = s0 == 0 ? 0 : t.LastIndexOf('\n', Math.Max(0, s0 - 1)) + 1;
             if (s0 > 0 && s0 <= t.Length && t[s0 - 1] == '\n') start = s0;
@@ -1347,13 +1429,16 @@ namespace StudyNotes
         {
             if (len <= 0) return;
             editor.Select(start, len);
+            // a selection touching a table row's markers is widened to whole rows: never recolour
+            // those (it would paint over callout titles), just look closer
+            bool widened = editor.SelectionStart != start || editor.SelectionLength != len;
             Color c = editor.SelectionColor;
-            if (!c.IsEmpty)
+            if (!widened && !c.IsEmpty)
             {
                 if (!Theme.IsNoteTextColor(c)) editor.SelectionColor = Theme.Text;
                 return;
             }
-            if (len == 1) { editor.SelectionColor = Theme.Text; return; }
+            if (len == 1) { if (!widened) editor.SelectionColor = Theme.Text; return; }
             int half = len / 2;
             FixTextColors(start, half);
             FixTextColors(start + half, len - half);
@@ -1429,7 +1514,7 @@ namespace StudyNotes
             string anchor = l0 > 0 ? editor.SelectedText.Trim('\n', ' ') : null;
             if (curNote.Comments == null) curNote.Comments = new List<NoteComment>();
             curNote.Comments.Add(new NoteComment { Text = text, Anchor = string.IsNullOrEmpty(anchor) ? null : anchor });
-            string t = editor.Text;
+            string t = editor.Raw;
             int last = Math.Min(t.Length, l0 > 0 ? s0 + l0 - 1 : s0);
             int lineEnd = last >= t.Length ? t.Length : t.IndexOf('\n', last);
             if (lineEnd < 0) lineEnd = t.Length;
@@ -1609,7 +1694,7 @@ namespace StudyNotes
         void ToggleChecklist()
         {
             if (!CanFormat) return;
-            string t = editor.Text;
+            string t = editor.Raw;
             int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
             int first = LineStartAt(t, s0);
             int lastPos = l0 > 0 ? s0 + l0 - 1 : s0;
@@ -1642,7 +1727,7 @@ namespace StudyNotes
                     editor.SelectedText = BoxOpen + " ";
                 }
             }
-            string nt = editor.Text;
+            string nt = editor.Raw;
             editor.Select(LineEndAt(nt, Math.Min(first, nt.Length)), 0); // caret at the end of the first line
             MarkDirty();
         }
@@ -1658,7 +1743,7 @@ namespace StudyNotes
 
         void ToggleCheck(int lineStart)
         {
-            string t = editor.Text;
+            string t = editor.Raw;
             bool done = t[lineStart] == BoxOpen;
             editor.Select(lineStart, 1);
             editor.SelectedText = done ? BoxDone.ToString() : BoxOpen.ToString();
@@ -1673,7 +1758,7 @@ namespace StudyNotes
         {
             if (editor.TextLength == 0) return -1;
             int idx = editor.GetCharIndexFromPosition(pt);
-            string t = editor.Text;
+            string t = editor.Raw;
             if (idx >= t.Length || !IsBox(t[idx]) || LineStartAt(t, idx) != idx) return -1;
             Point a = editor.GetPositionFromCharIndex(idx);
             int right = idx + 1 < t.Length ? editor.GetPositionFromCharIndex(idx + 1).X : a.X + 16;
@@ -1691,7 +1776,7 @@ namespace StudyNotes
         /// Enter in a checklist item starts a new item; Enter in an empty item ends the list.
         bool ChecklistEnter()
         {
-            string t = editor.Text;
+            string t = editor.Raw;
             int p = editor.SelectionStart;
             int ls = LineStartAt(t, p);
             if (ls >= t.Length || !IsBox(t[ls]) || p <= ls) return false;
@@ -1781,7 +1866,7 @@ namespace StudyNotes
         {
             editor.HandCursor = CanFormat && BoxAt(e.Location) >= 0;
             if (curNote == null || curNote.Comments == null || curNote.Comments.Count == 0) { ClearCommentShade(); return; }
-            string t = editor.Text;
+            string t = editor.Raw;
             if (t.Length == 0) { ClearCommentShade(); return; }
             int idx = Math.Min(editor.GetCharIndexFromPosition(e.Location), t.Length - 1);
             int ps = idx == 0 ? 0 : t.LastIndexOf('\n', idx - 1) + 1;
@@ -1841,11 +1926,13 @@ namespace StudyNotes
         /// Enter at the end of a comment starts a normal line, not another comment.
         void EditorKeyDown(object sender, KeyEventArgs e)
         {
+            if (SlashKey(e)) return;
+            UnfoldBeforeEdit(e);
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
             if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
             if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
             int p = editor.SelectionStart;
-            if (p < editor.TextLength && editor.Text[p] != '\n') return;
+            if (p < editor.TextLength && editor.Raw[p] != '\n') return;
             e.SuppressKeyPress = true;
             editor.SelectedText = "\n";
             editor.SelectionIndent = 0;
@@ -1858,7 +1945,7 @@ namespace StudyNotes
         {
             if (!CanFormat) return;
             int s = editor.SelectionStart;
-            string t = editor.Text;
+            string t = editor.Raw;
             bool needNl = s > 0 && s <= t.Length && t[s - 1] != '\n';
             string ins = (needNl ? "\n" : "") + "Term :: Answer";
             editor.SelectionLength = 0;
@@ -1984,8 +2071,8 @@ namespace StudyNotes
             Theme.Load(data.Settings);
             darkItem.Checked = Theme.Dark;
             BuildListFonts();
-            editor.Font = Theme.BodyFont;
-            titleBox.Font = Theme.TitleFont;
+            foreach (var p in new[] { paneA, paneB })
+                if (p != null) { p.Editor.Font = Theme.BodyFont; p.Title.Font = Theme.TitleFont; }
             ApplyToolbar();
             ApplyDensity();
             Theme.Apply(this);
@@ -1993,7 +2080,17 @@ namespace StudyNotes
             Theme.Apply(noteMenu);
             Theme.Apply(topicMenu);
             if (quickDrop != null) { quickDrop.BackColor = Theme.DropBack; quickDrop.Renderer = tools.Renderer; quickPanel.Refresh(); }
+            if (SplitOpen && Other.Note != null)
+            {
+                // reload the other pane in the new colours too
+                var keep = Active;
+                Activate(Other);
+                LoadNote(curNote);
+                Activate(keep);
+            }
             LoadNote(curNote);
+            MarkPanes();
+            if (outline != null) outline.Invalidate();
             LayoutEditor();
             nav.Invalidate();
             UpdateTimerUi();
@@ -2053,36 +2150,6 @@ namespace StudyNotes
                 if (it is ToolStripButton || it is ToolStripDropDownButton || it is ToolStripSplitButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
         }
 
-        int editorSide;
-
-        void LayoutEditor()
-        {
-            if (editorHost == null) return;
-            float k = Theme.Scale(this);
-            string w = data.Settings.ReadingWidth ?? "comfortable";
-            int min = (int)(44 * k);
-            int avail = editorHost.ClientSize.Width;
-            int max = w == "full" ? avail : (int)((w == "narrow" ? 640 : 820) * k);
-            editorSide = Math.Max(min, (avail - max) / 2);
-            headPanel.Padding = new Padding(editorSide, 0, editorSide, 0);
-            headPanel.Height = titleBox.PreferredHeight + metaLabel.Height + editorGap.Height;
-            SetEditorRect();
-        }
-
-        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref RECT r);
-
-        /// Indents the note text inside the editor, so the scrollbar stays at the window edge.
-        void SetEditorRect()
-        {
-            if (!editor.IsHandleCreated || editor.ClientSize.Width <= 0) return;
-            int sb = editor.Width - editor.ClientSize.Width;
-            int left = editorSide + 1;
-            int right = editor.ClientSize.Width - Math.Max(0, editorSide - sb);
-            if (right - left < 120) { left = 4; right = editor.ClientSize.Width - 4; }
-            var rc = new RECT { Left = left, Top = 0, Right = right, Bottom = editor.ClientSize.Height };
-            SendMessage(editor.Handle, 0xB3 /* EM_SETRECT */, IntPtr.Zero, ref rc);
-        }
 
         void ApplyZoom()
         {
@@ -2383,9 +2450,9 @@ namespace StudyNotes
                 try
                 {
                     string ext = Path.GetExtension(d.FileName).ToLowerInvariant();
-                    if (ext == ".rtf") File.WriteAllText(d.FileName, Theme.ToStoredRtf(editor.Rtf), Encoding.ASCII);
-                    else if (ext == ".txt") File.WriteAllText(d.FileName, curNote.Title + Environment.NewLine + Environment.NewLine + editor.Text.Replace("\n", Environment.NewLine), Encoding.UTF8);
-                    else PdfExport.Write(d.FileName, curNote.Title, editor.Text);
+                    if (ext == ".rtf") File.WriteAllText(d.FileName, curNote.Rtf ?? Theme.ToStoredRtf(editor.Rtf), Encoding.ASCII);
+                    else if (ext == ".txt") File.WriteAllText(d.FileName, curNote.Title + Environment.NewLine + Environment.NewLine + curNote.PlainText.Replace("\n", Environment.NewLine), Encoding.UTF8);
+                    else PdfExport.Write(d.FileName, curNote.Title, curNote.PlainText);
                     if (Msg.Show(this, "Exported to:\n" + d.FileName + "\n\nOpen it now?", "Export complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                         Process.Start(d.FileName);
                 }
@@ -2498,50 +2565,5 @@ Up to 30 new cards are introduced per session so you don't get swamped.
 
 QUIZ (Ctrl+Q)
 Pick a subject, then multiple choice or type the answer. Typed answers allow small typos. Quizzes don't change your review schedule, so use them as often as you like.";
-    }
-    /// The note editor. It can shade parts of the text (the text a hovered comment is about)
-    /// by drawing over it after each paint, without changing the note.
-    public class NoteEditor : RichTextBox
-    {
-        Rectangle[] shade;
-        public Rectangle[] Shade
-        {
-            get { return shade; }
-            set { shade = value != null && value.Length > 0 ? value : null; }
-        }
-
-        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-        [DllImport("user32.dll")] static extern bool GetUpdateRect(IntPtr h, out RECT r, bool erase);
-
-        /// Raised instead of pasting when the clipboard holds a picture, so it can be resized first.
-        public event Action<Image> PastingImage;
-        /// Shows a hand over checklist boxes.
-        public bool HandCursor;
-
-        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
-        {
-            if ((keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert)) && PastingImage != null && Clipboard.ContainsImage())
-            {
-                using (var img = Clipboard.GetImage()) if (img != null) PastingImage(img);
-                return true;
-            }
-            return base.ProcessCmdKey(ref msg, keyData);
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == 0x0020 /* WM_SETCURSOR */ && HandCursor) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
-            if (m.Msg != 0x000F /* WM_PAINT */ || shade == null) { base.WndProc(ref m); return; }
-            RECT u;
-            bool any = GetUpdateRect(Handle, out u, false);
-            base.WndProc(ref m);
-            if (!any || shade == null) return;
-            using (var g = CreateGraphics())
-            using (var b = new SolidBrush(Color.FromArgb(Theme.Dark ? 70 : 55, Theme.SubText)))
-            {
-                g.SetClip(Rectangle.FromLTRB(u.Left, u.Top, u.Right, u.Bottom));
-                foreach (var r in shade) g.FillRectangle(b, r);
-            }
-        }
     }
 }

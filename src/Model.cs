@@ -21,13 +21,33 @@ namespace StudyNotes
         [DataMember] public string Modified = DateTime.Now.ToString("s");
         [DataMember] public List<NoteComment> Comments; // null = none (older data files)
         [DataMember] public string TopicId;   // the topic inside its subject; null = none
-        [DataMember] public bool Pinned;      // shown on Home under Pinned notes
+        [DataMember] public bool Pinned;      // a favourite: starred in the sidebar and shown on Home
+        [DataMember] public bool PinTop;      // pinned to the top of its subject or topic (1.7)
+        [DataMember] public List<string> Folded; // headings whose sections are folded, by their text; null = none (1.7)
+        [DataMember] public List<string> Equations; // "picture key|latex" for each equation, so it can be edited (1.7)
 
         public IEnumerable<string> Tags()
         {
             foreach (Match m in Regex.Matches(PlainText ?? "", @"(?<![\w&])#([A-Za-z][\w-]*)"))
                 yield return m.Groups[1].Value.ToLowerInvariant();
         }
+    }
+
+    /// A deleted note or subject. It waits in the Trash for TrashItem.Days days, then it's gone.
+    [DataContract]
+    public class TrashItem
+    {
+        public const int Days = 30;
+        [DataMember] public string Id = Guid.NewGuid().ToString("N");
+        [DataMember] public string Deleted = DateTime.Now.ToString("s");
+        [DataMember] public Note Note;            // a deleted note, or null
+        [DataMember] public Subject Subject;      // a deleted subject with its notes, or null
+        [DataMember] public string SubjectId, SubjectName, TopicId, TopicName; // where a note was
+
+        public DateTime When { get { DateTime d; return DateTime.TryParse(Deleted, out d) ? d : DateTime.Now; } }
+        public int DaysLeft { get { return Math.Max(0, Days - (int)(DateTime.Now - When).TotalDays); } }
+        public bool Expired { get { return (DateTime.Now - When).TotalDays >= Days; } }
+        public string Name { get { return Note != null ? Note.Title : Subject.Name; } }
     }
 
     /// A comment line in a note, and the text it is about. The comment is found again by its text;
@@ -230,6 +250,11 @@ namespace StudyNotes
         [DataMember] public int HomeRecent;            // notes in Recent, 0 = 6
         [DataMember] public bool HomeOnStart;          // open on Home instead of the last note
         [DataMember] public string HomeMessage;        // a line under the greeting, null = none
+        // Editor (1.7). false = the default.
+        [DataMember] public bool ShowOutline;          // the outline panel beside the note
+        [DataMember] public bool NoSpellCheck;         // false = misspelled words are underlined
+        [DataMember] public bool NoMathTyping;         // false = x^2, H_2 and \alpha turn into maths as you type
+        [DataMember] public bool NoSlashMenu;          // false = typing / opens the quick insert menu
 
         public Settings CloneAppearance()
         {
@@ -262,6 +287,8 @@ namespace StudyNotes
         [DataMember] public List<string> PlanDone = new List<string>(); // planned study sessions ticked off (Planner keys)
         [DataMember] public List<Mistake> Mistakes = new List<Mistake>(); // the mistake journal, oldest first
         [DataMember] public string HomeNote;   // the Home page's scratchpad
+        [DataMember] public List<TrashItem> Trash = new List<TrashItem>(); // deleted notes and subjects (1.7)
+        [DataMember] public List<string> Dictionary = new List<string>();  // words added to the spelling dictionary (1.7)
         public Dictionary<string, CardState> Index; // not saved
 
         public void Fix()
@@ -272,6 +299,10 @@ namespace StudyNotes
             if (Settings == null) Settings = new Settings();
             if (PlanDone == null) PlanDone = new List<string>();
             if (Mistakes == null) Mistakes = new List<Mistake>();
+            if (Trash == null) Trash = new List<TrashItem>();
+            if (Dictionary == null) Dictionary = new List<string>();
+            Trash.RemoveAll(t => t == null || t.Note == null && t.Subject == null || t.Expired);
+            foreach (var t in Trash) if (t.Subject != null) { if (t.Subject.Notes == null) t.Subject.Notes = new List<Note>(); if (t.Subject.Topics == null) t.Subject.Topics = new List<Topic>(); }
             if (Settings.FocusMinutes <= 0) Settings.FocusMinutes = 25;
             if (Settings.BreakMinutes <= 0) Settings.BreakMinutes = 5;
             if (Settings.LongBreakMinutes <= 0) Settings.LongBreakMinutes = 15;

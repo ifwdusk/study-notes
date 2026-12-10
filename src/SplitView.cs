@@ -1,0 +1,296 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace StudyNotes
+{
+    // Split view: two notes side by side. Each side is a Pane (title, info line, editor). The
+    // fields editor, titleBox, metaLabel, headPanel, editorGap, emptyHint and curNote always belong
+    // to the active pane, so every command works on the note being edited; clicking into the other
+    // pane makes it the active one (Activate).
+    public partial class MainForm
+    {
+        sealed class Pane
+        {
+            public Panel Host, Head, Gap, Bar;
+            public TextBox Title;
+            public Label Meta, Empty, Close;
+            public NoteEditor Editor;
+            public Note Note;
+        }
+
+        Pane paneA, paneB;
+        Panel divider;
+        const string SplitHint = "Pick a note in the sidebar to open it here.\n\nOr right-click a note and choose Open in split view.";
+
+        bool SplitOpen { get { return paneB != null && paneB.Host.Visible; } }
+        Pane Active { get { return paneB != null && editor == paneB.Editor ? paneB : paneA; } }
+        Pane Other { get { return Active == paneA ? paneB : paneA; } }
+
+        Pane CreatePane()
+        {
+            var p = new Pane();
+            p.Host = new Panel { Dock = DockStyle.Fill, Tag = "input" };
+            p.Bar = new Panel { Dock = DockStyle.Top, Height = 2, Tag = "input" };
+            p.Head = new Panel { Dock = DockStyle.Top, Height = 80, Tag = "input" };
+            p.Title = new TextBox { Dock = DockStyle.Top, BorderStyle = BorderStyle.None, Font = Theme.TitleFont };
+            Theme.KeepFont.Add(p.Title);
+            p.Title.TextChanged += (s, e) =>
+            {
+                if (p.Title != titleBox || loading || curNote == null) return;
+                curNote.Title = titleBox.Text.Trim().Length == 0 ? "Untitled note" : titleBox.Text.Trim();
+                MarkDirty();
+                nav.Invalidate();
+            };
+            p.Title.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
+            p.Title.Enter += (s, e) => Activate(p);
+            p.Meta = new Label { Dock = DockStyle.Top, Height = 30, Tag = "sub", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 0, 4), AutoEllipsis = true };
+            p.Gap = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "input" };
+
+            var ed = p.Editor = new NoteEditor
+            {
+                Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Font = BodyFont, AcceptsTab = true,
+                DetectUrls = true, HideSelection = false, ScrollBars = RichTextBoxScrollBars.Vertical, BulletIndent = 14, AllowDrop = true,
+            };
+            ed.Enter += (s, e) => Activate(p);
+            ed.TextChanged += (s, e) =>
+            {
+                if (ed != editor) return;
+                rawCache = null;
+                if (!loading && curNote != null) MarkDirty();
+                ClearCommentShade();
+                OnEditorTextChanged();
+            };
+            ed.KeyDown += (s, e) =>
+            {
+                if (ed != editor) return;
+                if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift)
+                {
+                    var pt = editor.GetPositionFromCharIndex(editor.SelectionStart);
+                    ShowEditorMenu(new Point(pt.X, pt.Y + (int)(editor.Font.Height * editor.ZoomFactor)));
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+                EditorKeyDown(s, e);
+            };
+            ed.KeyPress += (s, e) => { if (ed == editor) EditorKeyPress(s, e); };
+            ed.MouseMove += (s, e) => { if (ed == editor) { EditorMouseMove(s, e); FoldHoverAt(e.Location); } };
+            ed.MouseUp += (s, e) =>
+            {
+                if (ed != editor) return;
+                EditorMouseUp(s, e);
+                if (e.Button == MouseButtons.Right) ShowEditorMenu(e.Location);
+            };
+            ed.MouseDoubleClick += (s, e) => { if (ed == editor) EditorDoubleClick(s, e); };
+            ed.PastingImage += img => { if (ed == editor && CanFormat) InsertPicture(img); };
+            ed.PastingPlain += () => { if (ed == editor) PastePlain(); };
+            ed.DragEnter += (s, e) =>
+            {
+                var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                e.Effect = p.Note != null && files != null && files.Any(Pictures.IsPictureFile) ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            ed.DragDrop += (s, e) => { Activate(p); EditorDragDrop(s, e); };
+            ed.MouseLeave += (s, e) => { if (ed == editor) { ClearCommentShade(); SetFoldHover(-1); } };
+            ed.VScroll += (s, e) => { if (ed == editor) { ClearCommentShade(); CloseSlash(); if (outline != null) outline.SyncCurrent(); } };
+            ed.SelectionChanged += (s, e) => { if (ed == editor && !loading) { SlashCaretMoved(); if (outline != null) outline.SyncCurrent(); } };
+            ed.LostFocus += (s, e) => { if (ed == editor) CloseSlash(); };
+            ed.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
+            ed.Resize += (s, e) => SetEditorRect(ed);
+            ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); };
+            ed.MarginDown += pt => { Activate(p); FoldClick(pt); };
+
+            p.Empty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f), Text = "No note selected." };
+            p.Head.Controls.Add(p.Gap);
+            p.Head.Controls.Add(p.Meta);
+            p.Head.Controls.Add(p.Title);
+            p.Host.Controls.Add(ed);
+            p.Host.Controls.Add(p.Empty);
+            p.Host.Controls.Add(p.Head);
+            p.Host.Controls.Add(p.Bar);
+            return p;
+        }
+
+        /// Points the "current editor" fields at a pane's controls.
+        void Use(Pane p)
+        {
+            editor = p.Editor;
+            titleBox = p.Title;
+            metaLabel = p.Meta;
+            headPanel = p.Head;
+            editorGap = p.Gap;
+            emptyHint = p.Empty;
+        }
+
+        /// Makes a pane the one that commands work on.
+        void Activate(Pane p)
+        {
+            if (p == null || p.Editor == editor || !SplitOpen) return;
+            SaveCurrent();
+            CloseSlash();
+            ClearCommentShade();
+            Active.Note = curNote;
+            Use(p);
+            curNote = p.Note;
+            dirty = false;
+            rawCache = null;
+            foldHover = -1;
+            if (curNote != null)
+            {
+                curSubject = data.SubjectOf(curNote);
+                curTopic = curSubject == null ? null : curSubject.TopicOf(curNote);
+                data.Settings.LastNoteId = curNote.Id;
+                nav.ShowNote(curNote);
+            }
+            ScanHeadings();
+            MarkPanes();
+        }
+
+        void MarkPanes()
+        {
+            foreach (var p in new[] { paneA, paneB })
+            {
+                if (p == null) continue;
+                p.Bar.BackColor = SplitOpen && p.Editor == editor ? Theme.Accent : Theme.Input;
+                if (p.Close != null) p.Close.Visible = SplitOpen;
+            }
+            if (divider != null) divider.BackColor = Theme.Border;
+        }
+
+        void ToggleSplit()
+        {
+            if (SplitOpen) CloseSplit(); else OpenSplit(null);
+        }
+
+        /// Opens the right-hand pane, empty or with a note, and makes it the active one.
+        void OpenSplit(Note n)
+        {
+            if (OnHome && n == null) return;
+            SaveCurrent();
+            if (n != null && n == curNote && !SplitOpen) n = null;
+            if (paneB == null)
+            {
+                paneB = CreatePane();
+                paneB.Close = new Label
+                {
+                    Text = Theme.HasIcons ? "" : "x", Font = Theme.HasIcons ? new Font(Theme.IconFamily, 9f) : Theme.UiFont(10f),
+                    AutoSize = false, Size = new Size(30, 30), TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand, Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                };
+                paneB.Close.Click += (s, e) => CloseSplit();
+                paneB.Close.MouseEnter += (s, e) => paneB.Close.ForeColor = Theme.Accent;
+                paneB.Close.MouseLeave += (s, e) => paneB.Close.ForeColor = Theme.SubText;
+                new ToolTip().SetToolTip(paneB.Close, "Close split view (Ctrl+\\)");
+                paneB.Host.Controls.Add(paneB.Close);
+                paneB.Close.BringToFront();
+                paneB.Host.Dock = DockStyle.Right;
+                divider = new Panel { Dock = DockStyle.Right, Width = 1 };
+                editorHost.Controls.Add(divider);
+                editorHost.Controls.Add(paneB.Host);
+                Theme.Apply(paneB.Host);
+                paneB.Close.ForeColor = Theme.SubText;
+            }
+            // dock order: outline at the far right, then the right pane, the divider, then the left pane
+            int last = editorHost.Controls.Count - 1;
+            editorHost.Controls.SetChildIndex(outline, last);
+            editorHost.Controls.SetChildIndex(paneB.Host, last - 1);
+            editorHost.Controls.SetChildIndex(divider, last - 2);
+            paneB.Note = null;
+            paneB.Host.Visible = true;
+            divider.Visible = true;
+            ShowEmpty(paneB);
+            LayoutEditor();
+            Activate(paneB);
+            if (n != null) LoadNote(n); else { emptyHint.Text = SplitHint; }
+            MarkPanes();
+            if (n == null) nav.Focus(); else editor.Focus();
+        }
+
+        void ShowEmpty(Pane p)
+        {
+            p.Editor.Visible = p.Title.Visible = p.Meta.Visible = p.Head.Visible = false;
+            p.Empty.Visible = true;
+            p.Empty.Text = p == paneB ? SplitHint : EmptyText();
+        }
+
+        void CloseSplit()
+        {
+            if (!SplitOpen) return;
+            if (Active == paneB) Activate(paneA); else SaveCurrent();
+            loading = true;
+            paneB.Editor.Clear();
+            loading = false;
+            paneB.Note = null;
+            paneB.Host.Visible = false;
+            divider.Visible = false;
+            MarkPanes();
+            LayoutEditor();
+            if (curNote != null) editor.Focus();
+        }
+
+        /// A note was deleted: the other pane lets go of it too.
+        void ForgetInPanes(Note n)
+        {
+            if (!SplitOpen) return;
+            var o = Other;
+            if (o.Note == n) { o.Note = null; loading = true; o.Editor.Clear(); loading = false; ShowEmpty(o); }
+        }
+
+        /// The note shown in the other pane, so the same note isn't open twice.
+        bool ShownInOtherPane(Note n)
+        {
+            return n != null && SplitOpen && Other.Note == n;
+        }
+
+        // ───────────── layout ─────────────
+
+        void LayoutEditor()
+        {
+            if (editorHost == null || paneA == null) return;
+            UpdateOutlineVisibility();
+            int avail = editorHost.ClientSize.Width - (outline != null && outline.Visible ? outline.Width : 0);
+            if (SplitOpen)
+            {
+                int right = (avail - 1) / 2;
+                paneB.Host.Width = right;
+                if (paneB.Close != null) paneB.Close.Location = new Point(paneB.Host.ClientSize.Width - paneB.Close.Width - 8, 4);
+                LayoutPane(paneA, avail - right - 1);
+                LayoutPane(paneB, right);
+            }
+            else LayoutPane(paneA, avail);
+        }
+
+        void LayoutPane(Pane p, int width)
+        {
+            float k = Theme.Scale(this);
+            string w = data.Settings.ReadingWidth ?? "comfortable";
+            int min = (int)((SplitOpen ? 28 : 44) * k);
+            int max = w == "full" ? width : (int)((w == "narrow" ? 640 : 820) * k);
+            int side = Math.Max(min, (width - max) / 2);
+            p.Editor.Side = side;
+            p.Head.Padding = new Padding(side, 0, side + (p.Close != null && SplitOpen ? (int)(24 * k) : 0), 0);
+            p.Head.Height = p.Title.PreferredHeight + p.Meta.Height + p.Gap.Height;
+            SetEditorRect(p.Editor);
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref RECT r);
+
+        void SetEditorRect() { SetEditorRect(editor); }
+
+        /// Indents the note text inside an editor, so the scrollbar stays at the window edge.
+        void SetEditorRect(NoteEditor ed)
+        {
+            if (!ed.IsHandleCreated || ed.ClientSize.Width <= 0) return;
+            int sb = ed.Width - ed.ClientSize.Width;
+            int left = ed.Side + 1;
+            int right = ed.ClientSize.Width - Math.Max(0, ed.Side - sb);
+            if (right - left < 120) { left = 4; right = ed.ClientSize.Width - 4; }
+            ed.TextLeft = left;
+            ed.TextRight = right;
+            var rc = new RECT { Left = left, Top = 0, Right = right, Bottom = ed.ClientSize.Height };
+            SendMessage(ed.Handle, 0xB3 /* EM_SETRECT */, IntPtr.Zero, ref rc);
+        }
+    }
+}

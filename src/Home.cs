@@ -26,7 +26,7 @@ namespace StudyNotes
         static readonly Dictionary<string, string> Names = new Dictionary<string, string>
         {
             { "greeting", "Greeting" }, { "today", "Today" }, { "actions", "Quick actions" }, { "upcoming", "Coming up" },
-            { "recent", "Recent notes" }, { "pinned", "Pinned notes" }, { "subjects", "Subjects" }, { "weak", "Needs work" },
+            { "recent", "Recent notes" }, { "pinned", "Favourites" }, { "subjects", "Subjects" }, { "weak", "Needs work" },
             { "week", "This week" }, { "mistakes", "Mistakes" }, { "scratch", "Scratchpad" },
         };
 
@@ -106,6 +106,45 @@ namespace StudyNotes
             l.Add(id);
             SaveLayout(l);
             Fade(() => { MarkStale(settingsCard); RefreshAll(false); });
+        }
+
+        /// Opens Customize (from the sidebar's Home row menu).
+        public void StartCustomizing() { if (!editing) SetEditing(true); }
+
+        ContextMenuStrip cardMenu;
+
+        /// Right-click on a card: move, widen or hide it, or customize the page.
+        void CardMenu(Card c, Point at)
+        {
+            if (cardMenu != null) cardMenu.Dispose();
+            cardMenu = new ContextMenuStrip();
+            Action<string, Action> add = (text, act) => { var mi = new ToolStripMenuItem(text); mi.Click += (s, e) => act(); cardMenu.Items.Add(mi); };
+            if (c.Id != "settings")
+            {
+                var list = Widgets();
+                int i = list.FindIndex(x => Id(x) == c.Id);
+                if (i > 0) add("Move earlier", () => MoveWidget(c.Id, -1));
+                if (i >= 0 && i < list.Count - 1) add("Move later", () => MoveWidget(c.Id, 1));
+                add(c.Wide ? "Make normal width" : "Make wide", () => ToggleWide(c.Id));
+                add("Hide this card", () => Hide(c.Id));
+                cardMenu.Items.Add(new ToolStripSeparator());
+            }
+            add(editing ? "Done customizing" : "Customize Home...", () => SetEditing(!editing));
+            Theme.Apply(cardMenu);
+            cardMenu.Show(c, at);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Right) return;
+            if (cardMenu != null) cardMenu.Dispose();
+            cardMenu = new ContextMenuStrip();
+            var mi = new ToolStripMenuItem(editing ? "Done customizing" : "Customize Home...");
+            mi.Click += (s, a) => SetEditing(!editing);
+            cardMenu.Items.Add(mi);
+            Theme.Apply(cardMenu);
+            cardMenu.Show(this, e.Location);
         }
 
         void SetEditing(bool on)
@@ -260,7 +299,7 @@ namespace StudyNotes
                 case "actions": BuildActions(c); break;
                 case "upcoming": BuildUpcoming(c); break;
                 case "recent": BuildNotes(c, Data.Subjects.SelectMany(s => s.Notes).OrderByDescending(n => n.Modified).Take(S.HomeRecent > 0 ? S.HomeRecent : 6), "No notes yet."); break;
-                case "pinned": BuildNotes(c, Data.Subjects.SelectMany(s => s.Notes).Where(n => n.Pinned).OrderBy(n => n.Title), "Right-click a note in the sidebar and choose Pin to Home to keep it here."); break;
+                case "pinned": BuildNotes(c, Data.Subjects.SelectMany(s => s.Notes).Where(n => n.Pinned).OrderBy(n => n.Title), "Right-click a note in the sidebar and choose Add to favourites to keep it here."); break;
                 case "subjects": BuildSubjects(c); break;
                 case "weak": BuildWeak(c); break;
                 case "week": BuildWeek(c); break;
@@ -648,6 +687,12 @@ namespace StudyNotes
             {
                 base.OnMouseDown(e);
                 if (Editable && e.Button == MouseButtons.Left && hot >= 0) home.Prepare();
+            }
+
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                base.OnMouseUp(e);
+                if (e.Button == MouseButtons.Right) home.CardMenu(this, e.Location);
             }
 
             protected override void OnMouseClick(MouseEventArgs e)

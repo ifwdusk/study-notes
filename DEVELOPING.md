@@ -52,10 +52,32 @@ Opening and closing animate on a layered window laid over the app, using snapsho
 PrintWindow, so the real controls never repaint mid-animation. Customize > "Smooth animations"
 turns this off.
 
+## Tables, callouts and folding
+Tables and callout boxes are RichEdit tables inside the note's RTF (a callout is a one-cell
+table with a coloured background and a thick left border). `RichTextBox.Text` skips table
+markers and hidden text, so code that works with positions uses `NoteEditor.Raw`, which
+matches the positions `Select()` uses.
+
+Folding a heading takes its section's RTF out of the editor and keeps it in memory under a
+hidden mark character on the heading line; saving puts every folded section back, so a note is
+never saved folded. Equations are pictures; their LaTeX is kept in `Note.Equations` so a
+double-click can edit them.
+
 ## Code layout
 - src/Program.cs: startup, single-instance check, version number
 - src/Updater.cs: update check, What's New dialog, download and install
-- src/MainForm.cs: main window, notes editor, Pomodoro timer, export
+- src/MainForm.cs: main window, toolbar and menus, loading and saving notes, Pomodoro timer, export
+- src/Editor.cs: the note editor control (raw text, overlay painting, margin clicks, TOM helpers)
+- src/EditorMenu.cs: the editor's right-click menu, inserting tables, callouts, dates and dividers, maths typing
+- src/Blocks.cs: RTF for tables, callout boxes and dividers, and their colours
+- src/Slash.cs: the "/" quick insert menu
+- src/Outline.cs: headings, folding, the outline panel, word count
+- src/Spell.cs: spell check (Windows spell checker) and the own dictionary
+- src/MathRender.cs: draws simple LaTeX as a picture, and the equation dialog
+- src/Templates.cs: note templates
+- src/History.cs: version history of each note
+- src/Trash.cs: the Trash page
+- src/SplitView.cs: the editor panes, split view and the editor layout
 - src/Sidebar.cs: the left sidebar (Home, subjects that open to show topics and notes, drag and drop)
 - src/Home.cs: the Home page and its customizable cards
 - src/Model.cs: data classes and saving (JSON in %AppData%\StudyNotes)

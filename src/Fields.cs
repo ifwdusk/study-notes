@@ -792,4 +792,59 @@ namespace StudyNotes
             }
         }
     }
+
+    /// The right-click menu shared by every text box: Undo, Cut, Copy, Paste, Delete, Select all.
+    public static class TextMenu
+    {
+        static ContextMenuStrip menu;
+        static ToolStripMenuItem undo, cut, copy, paste, del, all;
+
+        public static ContextMenuStrip Shared
+        {
+            get
+            {
+                if (menu != null) return menu;
+                menu = new ContextMenuStrip();
+                undo = Make("Undo", "Ctrl+Z", b => b.Undo());
+                cut = Make("Cut", "Ctrl+X", b => b.Cut());
+                copy = Make("Copy", "Ctrl+C", b => b.Copy());
+                paste = Make("Paste", "Ctrl+V", b => PastePlain(b));
+                del = Make("Delete", "Del", b => b.SelectedText = "");
+                all = Make("Select all", "Ctrl+A", b => { b.Focus(); b.SelectAll(); });
+                menu.Items.AddRange(new ToolStripItem[] { undo, new ToolStripSeparator(), cut, copy, paste, del, new ToolStripSeparator(), all });
+                menu.Opening += (s, e) =>
+                {
+                    var b = menu.SourceControl as TextBoxBase;
+                    if (b == null) { e.Cancel = true; return; }
+                    bool sel = b.SelectionLength > 0, edit = !b.ReadOnly && b.Enabled;
+                    undo.Enabled = edit && b.CanUndo;
+                    cut.Enabled = edit && sel;
+                    copy.Enabled = sel;
+                    paste.Enabled = edit && Clipboard.ContainsText();
+                    del.Enabled = edit && sel;
+                    all.Enabled = b.TextLength > 0;
+                    undo.Visible = !b.ReadOnly;
+                    cut.Visible = paste.Visible = del.Visible = !b.ReadOnly;
+                    Theme.Apply(menu);
+                };
+                return menu;
+            }
+        }
+
+        static ToolStripMenuItem Make(string text, string keys, Action<TextBoxBase> act)
+        {
+            var mi = new ToolStripMenuItem(text) { ShortcutKeyDisplayString = keys };
+            mi.Click += (s, e) => { var b = menu.SourceControl as TextBoxBase; if (b != null) act(b); };
+            return mi;
+        }
+
+        // a single-line box takes the clipboard's text on one line
+        static void PastePlain(TextBoxBase b)
+        {
+            if (!Clipboard.ContainsText()) return;
+            string t = Clipboard.GetText();
+            if (!b.Multiline) t = t.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+            b.SelectedText = t;
+        }
+    }
 }
