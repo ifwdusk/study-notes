@@ -29,7 +29,7 @@ namespace StudyNotes
                     try { created = mutex.WaitOne(15000); }
                     catch (AbandonedMutexException) { created = true; }
                 }
-                if (afterUpdate) Updater.CleanupAfterUpdate();
+                Updater.CleanupAfterUpdate();
                 if (!created)
                 {
                     MessageBox.Show("Study Notes is already open.", "Study Notes", MessageBoxButtons.OK, MessageBoxIcon.Information);

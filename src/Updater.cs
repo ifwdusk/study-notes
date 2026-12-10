@@ -200,14 +200,20 @@ namespace StudyNotes
             host.Owner.Close(); // saves notes as usual
         }
 
+        // Remove the previous copy left by an update. It stays locked until the
+        // old process has fully exited, so keep trying for a little while.
         public static void CleanupAfterUpdate()
         {
-            try
+            string old = Application.ExecutablePath + ".old";
+            if (!File.Exists(old)) return;
+            Task.Run(async () =>
             {
-                string old = Application.ExecutablePath + ".old";
-                if (File.Exists(old)) File.Delete(old);
-            }
-            catch { }
+                for (int i = 0; i < 40 && File.Exists(old); i++)
+                {
+                    try { File.Delete(old); return; } catch { }
+                    await Task.Delay(500);
+                }
+            });
         }
 
         public static void OpenUrl(string url)
