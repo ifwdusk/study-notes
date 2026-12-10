@@ -2,7 +2,13 @@
 
 A note-taking and study app for Windows (C#, WinForms, .NET Framework 4.8).
 
-**[Download Study Notes](downloads/)**: the .exe or a .zip of any stable or beta version. Stable copies update to new stable releases; beta copies update to new betas.
+**[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: open **Assets** and get StudyNotes.exe or the .zip.
+Every version, betas included, is on the [Releases page](https://github.com/ifwdusk/study-notes/releases).
+Stable copies update to new stable releases; beta copies update to new betas.
+
+Windows may show a SmartScreen warning the first time, because the app isn't code-signed.
+Click **More info**, then **Run anyway**. Your notes are kept in %AppData%\StudyNotes, so
+switching versions keeps them.
 
 ## Make it yours
 The Theme button on the toolbar (next to Highlight) is a quick picker for theme, accent colour,
@@ -41,11 +47,12 @@ Help > Check for updates does the same on demand.
 Betas are GitHub pre-releases tagged like `v1.2-beta.1`. A beta copy of the app (its
 AssemblyInformationalVersion in src/Program.cs ends in `-beta.N`) checks only betas and
 offers newer betas; stable copies check only the latest stable release and never see betas.
-The download page lists both, in separate Stable and Beta sections.
+Betas are marked Pre-release on the Releases page. To leave the beta, download the latest
+stable release; your notes stay as they are.
 
 ### Publishing
-publish.ps1 sets the version, builds, adds the .exe and a .zip to downloads/ (betas go in
-downloads/beta/), updates the download page, commits, pushes and creates the release:
+publish.ps1 sets the version, builds, commits, pushes and creates the GitHub release with
+the .exe and a .zip attached:
 
     powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -NotesFile notes.md          # stable
     powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.2 -Beta 2 -NotesFile notes.md  # beta
@@ -63,8 +70,7 @@ downloads/beta/), updates the download page, commits, pushes and creates the rel
 - src/Appearance.cs: the Customize appearance window
 - src/PdfExport.cs: PDF export
 - build.ps1: Windows build without the .NET SDK
-- publish.ps1: publish a new version (release + downloads folder)
-- downloads/: the .exe and .zip of every version, for direct download
+- publish.ps1: publish a new version as a GitHub release
 - build.sh: the Linux/Mono build used originally (not needed on Windows)
 
 ## Testing without touching your notes

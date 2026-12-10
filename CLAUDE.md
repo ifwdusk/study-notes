@@ -48,15 +48,16 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Stable builds check `/releases/latest`, which never returns pre-releases.
   - Beta builds list releases and take the highest beta pre-release.
   - Betas never move to stable on their own.
-- The updater checks the download's SHA-256 against the release asset's `digest`. Never replace a
-  release asset without also making sure the matching exe in downloads/ is identical.
+- Downloads live only as GitHub release assets (StudyNotes.exe and StudyNotes-X.zip). The repo
+  holds no binaries; the old downloads/ folder was removed in Dec 2026 and README links to Releases.
+- The updater checks the download's SHA-256 against the release asset's `digest`. If you replace an
+  asset, upload the new file itself (`gh release upload --clobber`) so GitHub recomputes the digest.
 - Publish:
   - Stable: `powershell -ExecutionPolicy Bypass -File publish.ps1 -Version 1.3 -NotesFile notes.md`
   - Beta: add `-Beta N`.
   - Optional: `-CommitMessage "..."` (end it with the Co-Authored-By trailer).
-  - The script builds, copies the exe and a zip to `downloads/vX` or `downloads/beta/vX-beta.N`,
-    regenerates downloads/README.md, commits, pushes and runs `gh release create`.
-  - `-DownloadsOnly` only regenerates the download page.
+  - The script sets the version, builds, puts the exe and a zip in `out/release/<tag>/`
+    (gitignored), commits, pushes and runs `gh release create` with both files attached.
   - Write release notes to a temp file, not into the repo.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
