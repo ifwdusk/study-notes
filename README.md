@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->**[Try the beta: 1.2 beta 2](https://github.com/ifwdusk/study-notes/releases/tag/v1.2-beta.2)**: new features early, maybe with rough edges.<!-- /beta -->
+<!-- beta -->_No beta right now._<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 

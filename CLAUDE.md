@@ -85,10 +85,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.1**. Its tag points at 3f66f06, the commit its exe was built from.
-- Latest beta: **v1.2-beta.2**: text colours, multi-colour highlights, comments with hover shading.
-  v1.2-beta.1 had the themes and customization work.
-- Program.cs currently says 1.2.0-beta.2.
+- Latest stable: **v1.2** (themes, customization, text colours, multi-colour highlights, comments).
+- Latest beta: **v1.2-beta.2**, the same features as 1.2. The README's beta link says "No beta right
+  now" until the next beta.
+- Program.cs currently says 1.2.0.
 
 ## Testing safely
 - **Never touch the real `%AppData%\StudyNotes`.** Set `STUDYNOTES_DATA=<temp folder>` before
