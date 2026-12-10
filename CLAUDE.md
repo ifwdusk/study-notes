@@ -44,6 +44,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   line is recognised by matching its text against that list, so hovering it shades the anchor
   (or the whole line above) through `NoteEditor.Shade`, an overlay painted after WM_PAINT that
   never touches the RTF.
+- Pictures live inside the note's RTF as \pngblip or \jpegblip (JPEG when the PNG would be over
+  250 KB), scaled to at most 640 px wide with a white background (`InsertPicture`). Paste
+  (Ctrl+V / Shift+Ins) of a clipboard image goes through `NoteEditor.PastingImage` for the same
+  resizing. RichEdit rewrites \picw/\pich in himetric units when it saves; that's expected.
+- Checklist items are plain text: a line starting with U+2610 (open) or U+2611 (ticked) plus a
+  space; ticked items are struck through. Cards.cs skips those glyphs when reading flashcards.
 - Opening a note runs `FixTextColors`, which turns any colour not in the theme's set (pasted text,
   old notes) into the theme's text colour.
 - Settings.Highlight and Settings.TextColor are the last colours picked from the toolbar dropdowns
@@ -86,9 +92,20 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 
 ## Release state (update after every release)
 - Latest stable: **v1.2** (themes, customization, text colours, multi-colour highlights, comments).
-- Latest beta: **v1.2-beta.2**, the same features as 1.2. The README's beta link says "No beta right
-  now" until the next beta.
-- Program.cs currently says 1.2.0.
+- Latest beta: **v1.3-beta.1**: pictures in notes and checklists (roadmap below).
+- Program.cs currently says 1.3.0-beta.1.
+
+## Roadmap (agreed Dec 2026)
+- 1.3 beta 1: pictures in notes, checklists.
+- 1.3 beta 2: import from Quizlet (pasted export text), Anki ("Notes in Plain Text" export; .apkg
+  needs SQLite, so not supported), Word/Google Docs (.docx or .txt download), photos of notes with
+  Windows' built-in OCR (Windows.Media.Ocr, works offline).
+- 1.3 beta 3: calendar view (exams, study sessions, cards due), study planner that spreads review
+  before each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted
+  text, confirmed by the user). "Sync" means back up to / restore from a file the user moves between
+  PCs; the owner chose this over cloud-folder sync.
+- 1.4 beta 1: mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
+  exam-readiness percent per upcoming test, mistake journal (each wrong answer saved with why).
 
 ## Testing safely
 - **Never touch the real `%AppData%\StudyNotes`.** Set `STUDYNOTES_DATA=<temp folder>` before

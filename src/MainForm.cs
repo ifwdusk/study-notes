@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -133,10 +134,12 @@ namespace StudyNotes
                 Item("Italic", Keys.Control | Keys.I, () => ToggleStyle(FontStyle.Italic)),
                 Item("Underline", Keys.Control | Keys.U, () => ToggleStyle(FontStyle.Underline)),
                 Item("Bullet list", Keys.Control | Keys.Shift | Keys.L, ToggleBullet),
+                Item("Checklist", Keys.Control | Keys.Shift | Keys.K, ToggleChecklist),
                 Item("Text colour", Keys.Control | Keys.Shift | Keys.C, ToggleTextColor),
                 Item("Highlight", Keys.Control | Keys.Shift | Keys.H, ToggleHighlight),
                 Item("Add comment under the line...", Keys.Control | Keys.Shift | Keys.M, AddComment),
                 new ToolStripSeparator(),
+                Item("Insert picture...", Keys.Control | Keys.Shift | Keys.P, InsertPictureFromFile),
                 Item("Insert flashcard line", Keys.Control | Keys.Shift | Keys.F, InsertCardTemplate),
                 Item("Hide selection for self-test  {{ }}", Keys.Control | Keys.Shift | Keys.B, WrapCloze),
             });
@@ -299,12 +302,14 @@ namespace StudyNotes
             tools.Items.Add(Tool("I", "Italic (Ctrl+I)", () => ToggleStyle(FontStyle.Italic), FontStyle.Italic, "\uE8DB", null, true));
             tools.Items.Add(Tool("U", "Underline (Ctrl+U)", () => ToggleStyle(FontStyle.Underline), FontStyle.Underline, "\uE8DC", null, true));
             tools.Items.Add(Tool("• List", "Bullet list (Ctrl+Shift+L)", ToggleBullet, FontStyle.Regular, "\uE8FD", "List", true));
+            tools.Items.Add(Tool("\u2611 Checklist", "Checklist (Ctrl+Shift+K). Click a box to tick it.", ToggleChecklist, FontStyle.Regular, "\uE73A", "Checklist", true));
             tools.Items.Add(new ToolStripSeparator());
             tools.Items.Add(ColorTool("Text colour", "Text colour (Ctrl+Shift+C). The arrow picks another colour.", ToggleTextColor, "A", true, () => Theme.TextColor(Theme.TextPen), FillTextColors));
             tools.Items.Add(ColorTool("Highlight", "Highlight (Ctrl+Shift+H). The arrow picks another colour.", ToggleHighlight, "\uE7E6", false, () => Theme.Highlight, FillHighlights));
             tools.Items.Add(Tool("Comment", "Add a comment under the line (Ctrl+Shift+M)", AddComment, FontStyle.Regular, "\uE90A", null, true));
             tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
+            tools.Items.Add(Tool("Picture", "Insert a picture (Ctrl+Shift+P). You can also paste or drag one in.", InsertPictureFromFile, FontStyle.Regular, "\uE8B9", "Picture", true));
             tools.Items.Add(Tool("+ Flashcard", "Insert a  term :: answer  line (Ctrl+Shift+F)", InsertCardTemplate, FontStyle.Regular, "\uE710", "Flashcard"));
             tools.Items.Add(Tool("Hide {{ }}", "Hide the selected words for self-test (Ctrl+Shift+B)", WrapCloze, FontStyle.Regular, "\uED1A", "Hide"));
             tools.Items.Add(new ToolStripSeparator());
@@ -405,6 +410,11 @@ namespace StudyNotes
             editor.TextChanged += (s, e) => { if (!loading && curNote != null) MarkDirty(); };
             editor.KeyDown += EditorKeyDown;
             editor.MouseMove += EditorMouseMove;
+            editor.MouseUp += EditorMouseUp;
+            editor.PastingImage += img => { if (CanFormat) InsertPicture(img); };
+            editor.AllowDrop = true;
+            editor.DragEnter += EditorDragEnter;
+            editor.DragDrop += EditorDragDrop;
             editor.MouseLeave += (s, e) => ClearCommentShade();
             editor.VScroll += (s, e) => ClearCommentShade();
             editor.TextChanged += (s, e) => ClearCommentShade();
@@ -1156,6 +1166,233 @@ namespace StudyNotes
             MarkDirty();
         }
 
+        // ── checklists ──
+        // A checklist line starts with "\u2610 " (open) or "\u2611 " (ticked). Ticked items are struck through.
+
+        const char BoxOpen = '\u2610', BoxDone = '\u2611';
+
+        static bool IsBox(char c) { return c == BoxOpen || c == BoxDone; }
+
+        static int LineStartAt(string t, int pos)
+        {
+            return pos <= 0 ? 0 : t.LastIndexOf('\n', Math.Min(pos, t.Length) - 1) + 1;
+        }
+
+        static int LineEndAt(string t, int pos)
+        {
+            int e = t.IndexOf('\n', Math.Min(pos, t.Length));
+            return e < 0 ? t.Length : e;
+        }
+
+        /// Turns the selected lines into checklist items, or back into plain lines if they all are.
+        void ToggleChecklist()
+        {
+            if (!CanFormat) return;
+            string t = editor.Text;
+            int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
+            int first = LineStartAt(t, s0);
+            int lastPos = l0 > 0 ? s0 + l0 - 1 : s0;
+            var starts = new List<int>();
+            for (int p = first; p <= Math.Min(lastPos, t.Length); p = LineEndAt(t, p) + 1)
+            {
+                starts.Add(p);
+                if (LineEndAt(t, p) >= t.Length) break;
+            }
+            bool all = starts.All(p => p < t.Length && IsBox(t[p]));
+            if (!all)
+            {
+                editor.Select(first, LineEndAt(t, starts[starts.Count - 1]) - first);
+                editor.SelectionBullet = false; // a box replaces the bullet
+            }
+            for (int i = starts.Count - 1; i >= 0; i--)
+            {
+                int p = starts[i];
+                bool has = p < t.Length && IsBox(t[p]);
+                if (all)
+                {
+                    int n = p + 1 < t.Length && t[p + 1] == ' ' ? 2 : 1;
+                    if (t[p] == BoxDone) SetStrike(p + n, LineEndAt(t, p) - p - n, false);
+                    editor.Select(p, n);
+                    editor.SelectedText = "";
+                }
+                else if (!has)
+                {
+                    editor.Select(p, 0);
+                    editor.SelectedText = BoxOpen + " ";
+                }
+            }
+            string nt = editor.Text;
+            editor.Select(LineEndAt(nt, Math.Min(first, nt.Length)), 0); // caret at the end of the first line
+            MarkDirty();
+        }
+
+        void SetStrike(int start, int len, bool on)
+        {
+            if (len <= 0) return;
+            int s0 = editor.SelectionStart, l0 = editor.SelectionLength;
+            editor.Select(start, len);
+            ApplyFont(f => new Font(f, on ? (f.Style | FontStyle.Strikeout) : (f.Style & ~FontStyle.Strikeout)));
+            editor.Select(s0, l0);
+        }
+
+        void ToggleCheck(int lineStart)
+        {
+            string t = editor.Text;
+            bool done = t[lineStart] == BoxOpen;
+            editor.Select(lineStart, 1);
+            editor.SelectedText = done ? BoxDone.ToString() : BoxOpen.ToString();
+            int textStart = lineStart + (lineStart + 1 < t.Length && t[lineStart + 1] == ' ' ? 2 : 1);
+            SetStrike(textStart, LineEndAt(t, lineStart) - textStart, done);
+            editor.Select(textStart, 0); // not in front of the box, where typing would push it along
+            MarkDirty();
+        }
+
+        /// The checklist box under the mouse, as its line start, or -1.
+        int BoxAt(Point pt)
+        {
+            if (editor.TextLength == 0) return -1;
+            int idx = editor.GetCharIndexFromPosition(pt);
+            string t = editor.Text;
+            if (idx >= t.Length || !IsBox(t[idx]) || LineStartAt(t, idx) != idx) return -1;
+            Point a = editor.GetPositionFromCharIndex(idx);
+            int right = idx + 1 < t.Length ? editor.GetPositionFromCharIndex(idx + 1).X : a.X + 16;
+            int h = (int)(BodyFont.Height * editor.ZoomFactor);
+            return pt.X >= a.X - 2 && pt.X <= right + 1 && pt.Y >= a.Y && pt.Y <= a.Y + h + 2 ? idx : -1;
+        }
+
+        void EditorMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || editor.SelectionLength > 0 || !CanFormat) return;
+            int box = BoxAt(e.Location);
+            if (box >= 0) ToggleCheck(box);
+        }
+
+        /// Enter in a checklist item starts a new item; Enter in an empty item ends the list.
+        bool ChecklistEnter()
+        {
+            string t = editor.Text;
+            int p = editor.SelectionStart;
+            int ls = LineStartAt(t, p);
+            if (ls >= t.Length || !IsBox(t[ls]) || p <= ls) return false;
+            int le = LineEndAt(t, ls);
+            if (t.Substring(ls, le - ls).Trim(BoxOpen, BoxDone, ' ').Length == 0)
+            {
+                editor.Select(ls, le - ls);
+                editor.SelectedText = "";
+                MarkDirty();
+                return true;
+            }
+            editor.SelectedText = "\n" + BoxOpen + " ";
+            int ns = editor.SelectionStart - 2;
+            editor.Select(ns, 2);
+            editor.SelectionFont = new Font(editor.SelectionFont ?? BodyFont, (editor.SelectionFont ?? BodyFont).Style & ~FontStyle.Strikeout);
+            editor.Select(ns + 2, 0);
+            editor.SelectionFont = new Font(editor.SelectionFont ?? BodyFont, (editor.SelectionFont ?? BodyFont).Style & ~FontStyle.Strikeout);
+            MarkDirty();
+            return true;
+        }
+
+        // ── pictures ──
+
+        const int MaxPictureWidth = 640;
+
+        void InsertPictureFromFile()
+        {
+            if (!CanFormat) return;
+            using (var d = new OpenFileDialog { Title = "Insert picture", Filter = "Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff|All files|*.*" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                InsertPictureFile(d.FileName);
+            }
+        }
+
+        void InsertPictureFile(string path)
+        {
+            try
+            {
+                using (var img = Image.FromFile(path)) InsertPicture(img);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "That picture couldn't be opened.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        static bool IsPictureFile(string path)
+        {
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".bmp" || ext == ".tif" || ext == ".tiff";
+        }
+
+        void EditorDragEnter(object sender, DragEventArgs e)
+        {
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            e.Effect = CanFormat && files != null && files.Any(IsPictureFile) ? DragDropEffects.Copy : DragDropEffects.None;
+        }
+
+        void EditorDragDrop(object sender, DragEventArgs e)
+        {
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files == null || !CanFormat) return;
+            int idx = editor.GetCharIndexFromPosition(editor.PointToClient(new Point(e.X, e.Y)));
+            editor.Select(idx, 0);
+            foreach (var f in files.Where(IsPictureFile)) InsertPictureFile(f);
+        }
+
+        /// Inserts a picture at the caret, scaled down to at most MaxPictureWidth pixels wide and saved
+        /// as PNG (or JPEG for photos, which are much smaller that way), so notes stay small.
+        void InsertPicture(Image src)
+        {
+            if (!CanFormat || src == null) return;
+            int w = src.Width, h = src.Height;
+            if (w > MaxPictureWidth) { h = Math.Max(1, h * MaxPictureWidth / w); w = MaxPictureWidth; }
+            byte[] data;
+            bool jpeg;
+            using (var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.White); // transparent areas become white, like paper
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(src, 0, 0, w, h);
+                }
+                data = Encode(bmp, ImageFormat.Png);
+                jpeg = data.Length > 250 * 1024;
+                if (jpeg) data = EncodeJpeg(bmp, 85);
+            }
+            var sb = new StringBuilder(data.Length * 2 + 200);
+            // picwgoal/pichgoal are in twips: 15 per pixel at 96 dpi
+            sb.Append(@"{\rtf1{\pict").Append(jpeg ? @"\jpegblip" : @"\pngblip")
+              .Append(@"\picw").Append(w).Append(@"\pich").Append(h)
+              .Append(@"\picwgoal").Append(w * 15).Append(@"\pichgoal").Append(h * 15).Append(' ');
+            const string hexDigits = "0123456789abcdef";
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (i % 64 == 0) sb.Append("\r\n");
+                sb.Append(hexDigits[data[i] >> 4]).Append(hexDigits[data[i] & 15]);
+            }
+            sb.Append("}}");
+            editor.SelectedRtf = sb.ToString();
+            MarkDirty();
+        }
+
+        static byte[] Encode(Image img, ImageFormat fmt)
+        {
+            using (var ms = new MemoryStream()) { img.Save(ms, fmt); return ms.ToArray(); }
+        }
+
+        static byte[] EncodeJpeg(Image img, long quality)
+        {
+            var codec = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+            using (var ps = new EncoderParameters(1))
+            using (var ms = new MemoryStream())
+            {
+                ps.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                img.Save(ms, codec, ps);
+                return ms.ToArray();
+            }
+        }
+
         // ── hovering a comment shades the text it is about ──
 
         int hoverComment = -1; // start of the hovered comment line, -1 = none
@@ -1176,6 +1413,7 @@ namespace StudyNotes
 
         void EditorMouseMove(object sender, MouseEventArgs e)
         {
+            editor.HandCursor = CanFormat && BoxAt(e.Location) >= 0;
             if (curNote == null || curNote.Comments == null || curNote.Comments.Count == 0) { ClearCommentShade(); return; }
             string t = editor.Text;
             if (t.Length == 0) { ClearCommentShade(); return; }
@@ -1238,6 +1476,7 @@ namespace StudyNotes
         void EditorKeyDown(object sender, KeyEventArgs e)
         {
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
+            if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
             if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
             int p = editor.SelectionStart;
             if (p < editor.TextLength && editor.Text[p] != '\n') return;
@@ -1732,6 +1971,8 @@ FORMATTING
   Ctrl+0              Normal text
   Ctrl+B / I / U      Bold / Italic / Underline
   Ctrl+Shift+L        Bullet list
+  Ctrl+Shift+K        Checklist (click a box to tick it)
+  Ctrl+Shift+P        Insert a picture (or paste / drag one in)
   Ctrl+Shift+C        Text colour (the last colour picked)
   Ctrl+Shift+H        Highlight (the last colour picked)
   Ctrl+Shift+M        Add a comment under the line
@@ -1802,8 +2043,24 @@ Pick a subject, then multiple choice or type the answer. Typed answers allow sma
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern bool GetUpdateRect(IntPtr h, out RECT r, bool erase);
 
+        /// Raised instead of pasting when the clipboard holds a picture, so it can be resized first.
+        public event Action<Image> PastingImage;
+        /// Shows a hand over checklist boxes.
+        public bool HandCursor;
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if ((keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert)) && PastingImage != null && Clipboard.ContainsImage())
+            {
+                using (var img = Clipboard.GetImage()) if (img != null) PastingImage(img);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == 0x0020 /* WM_SETCURSOR */ && HandCursor) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
             if (m.Msg != 0x000F /* WM_PAINT */ || shade == null) { base.WndProc(ref m); return; }
             RECT u;
             bool any = GetUpdateRect(Handle, out u, false);

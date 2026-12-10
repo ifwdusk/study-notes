@@ -20,7 +20,7 @@ namespace StudyNotes
     public static class Cards
     {
         static readonly Regex ClozeRx = new Regex(@"\{\{(.+?)\}\}");
-        static readonly char[] BulletChars = { '-', '*', '•', '·', '●', '◦', '\t', ' ' };
+        static readonly char[] BulletChars = { '-', '*', '•', '·', '●', '◦', '\u2610', '\u2611', '\t', ' ' }; // \u2610/\u2611: checklist boxes
 
         public static string Normalize(string s)
         {
