@@ -100,19 +100,17 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 ## Release state (update after every release)
 - Latest stable: **v1.2** (themes, customization, text colours, multi-colour highlights, comments).
 - Latest beta: **v1.3-beta.2**: imports (Quizlet, Anki, Word/Google Docs, photos with OCR). Beta 1 had
-  pictures and checklists. Next is beta 3 (roadmap below).
+  pictures and checklists. Next is 1.4 (roadmap below).
 - Program.cs currently says 1.3.0-beta.2.
 
-## Roadmap (agreed Dec 2026)
-- 1.3 beta 1: pictures in notes, checklists.
-- 1.3 beta 2: import from Quizlet (pasted export text), Anki ("Notes in Plain Text" export; .apkg
-  needs SQLite, so not supported), Word/Google Docs (.docx or .txt download), photos of notes with
-  Windows' built-in OCR (Windows.Media.Ocr, works offline).
-- 1.3 beta 3: calendar view (exams, study sessions, cards due), study planner that spreads review
-  before each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted
-  text, confirmed by the user). "Sync" means back up to / restore from a file the user moves between
-  PCs; the owner chose this over cloud-folder sync.
-- 1.4 beta 1: mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
+## Roadmap (agreed Dec 2026, revised the same day)
+- 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
+  Docs .docx, photos with Windows OCR). Both are published; 1.3 has no more planned features.
+- 1.4: calendar view (exams, study sessions, cards due), study planner that spreads review before
+  each exam, export to .ics, syllabus/school-calendar import (.ics, plus dates found in pasted text,
+  confirmed by the user), and back up to / restore from a file. "Sync" means that file, which the
+  user moves between PCs; the owner chose this over cloud-folder sync.
+- 1.5: mastery heatmap per topic (red/yellow/green), charts of study time by time of day,
   exam-readiness percent per upcoming test, mistake journal (each wrong answer saved with why).
 
 ## Testing safely
