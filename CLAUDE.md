@@ -17,6 +17,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   `using` declarations.
 - The build must have 0 warnings.
 
+## Docs
+- README.md is for people downloading the app: download links, features, updates. Keep it short.
+- Build, publishing, code layout and testing notes for humans go in DEVELOPING.md.
+
 ## Code layout (src/)
 | File | What it holds |
 |---|---|
