@@ -58,6 +58,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Optional: `-CommitMessage "..."` (end it with the Co-Authored-By trailer).
   - The script sets the version, builds, puts the exe and a zip in `out/release/<tag>/`
     (gitignored), commits, pushes and runs `gh release create` with both files attached.
+  - It also rewrites the README's beta link between `<!-- beta -->` and `<!-- /beta -->`: a beta
+    points it at itself, and a stable release at least as new as that beta changes it to
+    "No beta right now". Keep those markers in README.md.
   - Write release notes to a temp file, not into the repo.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 

@@ -37,12 +37,31 @@ $label = Get-Label $tag
 $info = if ($Beta -gt 0) { "$three-beta.$Beta" } else { $three }
 
 # 1. version number
-$prog = 'src/Program.cs'
+$prog = Join-Path $PSScriptRoot 'src/Program.cs'
 $text = [IO.File]::ReadAllText($prog)
 $text = $text -replace 'AssemblyVersion\("[^"]*"\)', "AssemblyVersion(""$full"")" `
               -replace 'AssemblyFileVersion\("[^"]*"\)', "AssemblyFileVersion(""$full"")" `
               -replace 'AssemblyInformationalVersion\("[^"]*"\)', "AssemblyInformationalVersion(""$info"")"
 [IO.File]::WriteAllText($prog, $text)
+
+# 1b. beta link in README.md (between <!-- beta --> and <!-- /beta -->)
+# A beta points the link at itself. A stable release clears it once it is at least as new as the beta.
+function Get-Version3([string]$v) { $p = @($v.Split('.')); while ($p.Count -lt 3) { $p += '0' }; return [version](($p[0..2]) -join '.') }
+$readmePath = Join-Path $PSScriptRoot 'README.md'
+$readme = [IO.File]::ReadAllText($readmePath)
+$betaPattern = '(?s)<!-- beta -->.*?<!-- /beta -->'
+if ($readme -match $betaPattern) {
+    $newBeta = $null
+    if ($Beta -gt 0) {
+        $newBeta = "**[Try the beta: $label](https://github.com/ifwdusk/study-notes/releases/tag/$tag)**: new features early, maybe with rough edges."
+    } elseif ($matches[0] -match 'releases/tag/v([\d.]+)-beta\.\d+') {
+        if ((Get-Version3 $matches[1]) -le (Get-Version3 $Version)) { $newBeta = '_No beta right now._' }
+    }
+    if ($newBeta) {
+        $readme = [regex]::Replace($readme, $betaPattern, "<!-- beta -->$newBeta<!-- /beta -->")
+        [IO.File]::WriteAllText($readmePath, $readme)
+    }
+}
 
 # 2. build
 dotnet build -c Release

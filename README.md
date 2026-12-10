@@ -3,7 +3,10 @@
 A note-taking and study app for Windows (C#, WinForms, .NET Framework 4.8).
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: open **Assets** and get StudyNotes.exe or the .zip.
-Every version, betas included, is on the [Releases page](https://github.com/ifwdusk/study-notes/releases).
+
+<!-- beta -->**[Try the beta: 1.2 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.2-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
+
+Every version is on the [Releases page](https://github.com/ifwdusk/study-notes/releases).
 Stable copies update to new stable releases; beta copies update to new betas.
 
 Windows may show a SmartScreen warning the first time, because the app isn't code-signed.
