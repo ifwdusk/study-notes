@@ -222,9 +222,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   sidebar, Study toolbar drop-down, themed inputs from Fields.cs, customizable Pomodoro timer, errors.log).
   It went straight from beta 4 to stable; the beta 5 work (Pomodoro, faster Customize, themed inputs) was
   never released as a beta.
-- Latest beta: none (v1.6-beta.4 was the last; the README says "No beta right now").
-- Program.cs currently says 1.6.0.
-- Next: nothing agreed yet; ask the owner what 1.7 should hold.
+- Latest beta: **v1.7-beta.1** (right-click menus, slash menu, tables, callout boxes, folding headings, outline,
+  word count, templates, version history, Trash, pin to top/favourites, split view, spell check, equations).
+  The README beta link points at it.
+- Program.cs currently says 1.7.0-beta.1.
+- Next: wait for the owner's feedback on 1.7 beta 1 (nothing in it was clicked by hand yet; it was tested in an
+  off-screen harness). Known limitation: fixed-width tables overflow the narrower split-view pane.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
