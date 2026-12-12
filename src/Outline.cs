@@ -59,7 +59,7 @@ namespace StudyNotes
             if (curNote != null && editor.Visible)
             {
                 string t = EditorRaw;
-                float h1 = Theme.H1Font.SizeInPoints - 1, h2 = Theme.H2Font.SizeInPoints - 1;
+                float h1 = Theme.H1Font.SizeInPoints - 1, h2 = Theme.H2Font.SizeInPoints - 1, h3 = Theme.H3Font.SizeInPoints - 0.5f;
                 int p = 0;
                 while (p < t.Length)
                 {
@@ -75,7 +75,7 @@ namespace StudyNotes
                         {
                             int first = p; while (first < e - 1 && (char.IsWhiteSpace(t[first]) || IsFoldMark(t[first]))) first++;
                             float size = editor.SizeAt(first);
-                            if (size >= h2) list.Add(new Heading { Start = p, End = e, Level = size >= h1 ? 1 : 2, Text = line, Mark = mark });
+                            if (size >= h3) list.Add(new Heading { Start = p, End = e, Level = size >= h1 ? 1 : size >= h2 ? 2 : 3, Text = line, Mark = mark });
                         }
                     }
                     p = e + 1;
@@ -94,6 +94,8 @@ namespace StudyNotes
 
         bool IsFolded(Heading h) { return h.Folded; }
 
+        static Font HeadFont(int level) { return level == 1 ? Theme.H1Font : level == 2 ? Theme.H2Font : Theme.H3Font; }
+
         int HeadingAtLine(int pos)
         {
             for (int i = 0; i < headings.Count; i++) if (pos >= headings[i].Start && pos <= headings[i].End) return i;
@@ -103,6 +105,7 @@ namespace StudyNotes
         void ToggleFold(int i)
         {
             if (i < 0 || i >= headings.Count || curNote == null) return;
+            if (!OkToFold(headings[i].Folded ? "Unfold" : "Fold")) return;
             SetFold(headings[i], !headings[i].Folded);
             ScanHeadings();
             RememberFolds();
@@ -208,6 +211,7 @@ namespace StudyNotes
         {
             if (curNote == null) return;
             ScanHeadings();
+            if (!headings.Any(h => h.Folded != fold) || !OkToFold(fold ? "Fold all" : "Unfold all")) return;
             if (fold)
             {
                 if (headings.Count == 0) return;
@@ -231,6 +235,23 @@ namespace StudyNotes
             }
             ScanHeadings();
             RememberFolds();
+        }
+
+        /// Folding clears Undo (so it can't bring back text that is also kept folded): say so first
+        /// when there is something to undo, unless that warning was turned off. False = cancelled.
+        bool OkToFold(string verb)
+        {
+            if (data.Settings.NoFoldWarning || !editor.CanUndo) return true;
+            var r = Msg.Show(this,
+                verb + " clears Undo: afterwards Ctrl+Z can't undo the changes you made before it.\n\n" +
+                "Nothing is lost: folded sections are always saved with the note.\n" +
+                "(You can turn this warning off in the View menu.)",
+                verb, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1,
+                new[] { verb, verb + ", don't ask again", "Cancel" });
+            if (r == DialogResult.Cancel) return false;
+            if (r == DialogResult.No) { data.Settings.NoFoldWarning = true; Storage.Save(data); }
+            editor.Focus();
+            return true;
         }
 
         /// After a note loads: fold the sections that were folded last time.
@@ -331,8 +352,8 @@ namespace StudyNotes
         Rectangle LineBand(Heading h)
         {
             var p = editor.GetPositionFromCharIndex(h.Start);
-            int bottom = h.End + 1 < editor.TextLength ? editor.GetPositionFromCharIndex(h.End + 1).Y : p.Y + (int)((h.Level == 1 ? Theme.H1Font : Theme.H2Font).Height * editor.ZoomFactor);
-            if (bottom <= p.Y) bottom = p.Y + (int)((h.Level == 1 ? Theme.H1Font : Theme.H2Font).Height * editor.ZoomFactor);
+            int bottom = h.End + 1 < editor.TextLength ? editor.GetPositionFromCharIndex(h.End + 1).Y : p.Y + (int)(HeadFont(h.Level).Height * editor.ZoomFactor);
+            if (bottom <= p.Y) bottom = p.Y + (int)(HeadFont(h.Level).Height * editor.ZoomFactor);
             return new Rectangle(0, p.Y, editor.ClientSize.Width, bottom - p.Y);
         }
 
@@ -397,7 +418,7 @@ namespace StudyNotes
                 if (folded)
                 {
                     // a small "..." pill after the heading shows there's more
-                    int ex = editor.GetPositionFromCharIndex(Math.Max(h.Start, h.End - 2)).X + (int)(14 * k) + (int)(h.Level == 1 ? 10 * k : 7 * k);
+                    int ex = editor.GetPositionFromCharIndex(Math.Max(h.Start, h.End - 2)).X + (int)(14 * k) + (int)(h.Level == 1 ? 10 * k : h.Level == 2 ? 7 * k : 5 * k);
                     var pill = new Rectangle(ex, band.Y + band.Height / 2 - (int)(8 * k), (int)(30 * k), (int)(16 * k));
                     Theme.FillRound(g, pill, 8 * k, Theme.Blend(Theme.Text, Theme.Input, 0.10));
                     TextRenderer.DrawText(g, "…", Theme.PaintFont(9f, FontStyle.Bold), pill, Theme.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -502,7 +523,7 @@ namespace StudyNotes
         Rectangle ArrowRect(int i)
         {
             int y = Head + i * RowH - scroll;
-            int indent = (int)((items[i].Level == 1 ? 10 : 26) * K);
+            int indent = (int)((items[i].Level == 1 ? 10 : items[i].Level == 2 ? 26 : 42) * K);
             int s = (int)(18 * K);
             return new Rectangle(indent, y + (RowH - s) / 2, s, s);
         }
@@ -549,7 +570,7 @@ namespace StudyNotes
             TextRenderer.DrawText(g, Theme.HasIcons ? "" : "x", Theme.HasIcons ? Theme.IconFont(8f) : Theme.PaintFont(9f), cr, Theme.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (items.Count == 0)
             {
-                TextRenderer.DrawText(g, "No headings yet.\nUse Heading 1 or 2 (Ctrl+1, Ctrl+2) and they show up here.", Theme.PaintFont(9f),
+                TextRenderer.DrawText(g, "No headings yet.\nType # , ## or ### at the start of a line (or press Ctrl+1, 2 or 3) and they show up here.", Theme.PaintFont(9f),
                     new Rectangle((int)(16 * k), Head, Width - (int)(28 * k), (int)(80 * k)), Theme.SubText, TextFormatFlags.WordBreak | TextFormatFlags.Left);
                 return;
             }
@@ -572,7 +593,7 @@ namespace StudyNotes
                         else g.DrawLines(pen, new[] { new PointF(cx - a * 1.2f, cy - a * 0.5f), new PointF(cx, cy + a * 0.7f), new PointF(cx + a * 1.2f, cy - a * 0.5f) });
                     }
                 var tr = new Rectangle(ar.Right + (int)(4 * k), y, Width - ar.Right - (int)(18 * k), RowH);
-                var f = items[i].Level == 1 ? Theme.PaintFont(9.75f, FontStyle.Bold) : Theme.PaintFont(9.5f);
+                var f = items[i].Level == 1 ? Theme.PaintFont(9.75f, FontStyle.Bold) : items[i].Level == 2 ? Theme.PaintFont(9.5f) : Theme.PaintFont(9f);
                 TextRenderer.DrawText(g, items[i].Text, f, tr, i == current ? Theme.Accent : Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
         }

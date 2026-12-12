@@ -95,7 +95,7 @@ namespace StudyNotes
         public static string EditorFamily = "Segoe UI";
         public static int RadiusBase = 8;
         public static float DensityFactor = 1f;
-        public static Font BodyFont, H1Font, H2Font, TitleFont, CommentFont;
+        public static Font BodyFont, H1Font, H2Font, H3Font, TitleFont, CommentFont;
 
         static Theme() { RebuildFonts(); }
 
@@ -365,6 +365,7 @@ namespace StudyNotes
             BodyFont = SafeFont(EditorFamily, 11f);
             H1Font = SafeFont(EditorFamily, 20f, FontStyle.Bold);
             H2Font = SafeFont(EditorFamily, 15f, FontStyle.Bold);
+            H3Font = SafeFont(EditorFamily, 13f, FontStyle.Bold);
             TitleFont = SafeFont(EditorFamily, 21f, FontStyle.Bold);
             CommentFont = SafeFont(EditorFamily, 9f, FontStyle.Italic);
         }
@@ -796,8 +797,18 @@ namespace StudyNotes
             }
             g.SmoothingMode = SmoothingMode.None;
             Color fore = b.Enabled ? b.ForeColor : SubText;
-            TextRenderer.DrawText(g, b.Text, b.Font, b.ClientRectangle, fore, fill,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+            var flags = TextFormatFlags.EndEllipsis | (b.UseMnemonic ? 0 : TextFormatFlags.NoPrefix);
+            var tr = b.ClientRectangle;
+            bool left = b.TextAlign == ContentAlignment.MiddleLeft || b.TextAlign == ContentAlignment.TopLeft || b.TextAlign == ContentAlignment.BottomLeft;
+            if (left) { flags |= TextFormatFlags.Left; tr.Inflate(-(int)(12 * s), 0); } else flags |= TextFormatFlags.HorizontalCenter;
+            if (b.Text.IndexOf('\n') < 0) flags |= TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+            else
+            {
+                // several lines (Review's grade buttons): VerticalCenter only works on one line, so centre by hand
+                int h = TextRenderer.MeasureText(g, b.Text, b.Font, new Size(tr.Width, int.MaxValue), flags).Height;
+                tr = new Rectangle(tr.X, tr.Y + Math.Max(0, (tr.Height - h) / 2), tr.Width, Math.Min(tr.Height, h));
+            }
+            TextRenderer.DrawText(g, b.Text, b.Font, tr, fore, fill, flags);
         }
 
         // ───────────────────────── menus and toolbars ─────────────────────────

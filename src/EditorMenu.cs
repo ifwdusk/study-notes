@@ -130,6 +130,7 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 MenuItem("Heading 1", () => SetBlock(1), "Ctrl+1"),
                 MenuItem("Heading 2", () => SetBlock(2), "Ctrl+2"),
+                MenuItem("Heading 3", () => SetBlock(3), "Ctrl+3"),
                 MenuItem("Normal text", () => SetBlock(0), "Ctrl+0"),
                 new ToolStripSeparator(),
                 MenuItem("Bullet list", ToggleBullet, "Ctrl+Shift+L", true, ""),
@@ -583,8 +584,47 @@ namespace StudyNotes
         void EditorKeyPress(object sender, KeyPressEventArgs e)
         {
             if (!CanFormat) return;
-            if (e.KeyChar == ' ') MathTyping();
+            if (e.KeyChar == ' ')
+            {
+                if (HashHeading()) { e.Handled = true; return; }
+                MathTyping();
+            }
             else if (e.KeyChar == '/') SlashTyped();
+        }
+
+        /// Enter at the end of a heading starts a line of normal text instead of another heading.
+        bool HeadingEnter()
+        {
+            if (editor.SelectionLength > 0) return false;
+            string t = EditorRaw;
+            int p = editor.SelectionStart;
+            if (p == 0 || p > t.Length || (p < t.Length && t[p] != '\n') || t[p - 1] == '\n') return false;
+            var f = editor.SelectionFont;
+            if (f == null || f.SizeInPoints < Theme.H3Font.SizeInPoints - 0.5f) return false;
+            editor.SelectedText = "\n";
+            editor.SelectionFont = BodyFont;
+            editor.SelectionBullet = false;
+            MarkDirty();
+            return true;
+        }
+
+        /// "#", "##" or "###" typed at the start of a line, then a space: the line becomes a big,
+        /// medium or small heading and the hashes go. True when it did that (the space is dropped).
+        bool HashHeading()
+        {
+            if (editor.SelectionLength > 0) return false;
+            string t = EditorRaw;
+            int p = editor.SelectionStart;
+            if (p <= 0 || p > t.Length) return false;
+            int start = p;
+            while (start > 0 && t[start - 1] == '#') start--;
+            int level = p - start;
+            if (level < 1 || level > 3) return false;
+            if (start > 0 && t[start - 1] != '\n') return false; // only at the very start of a line
+            editor.Select(start, level);
+            editor.SelectedText = "";
+            SetBlock(level);
+            return true;
         }
     }
 }

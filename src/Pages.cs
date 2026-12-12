@@ -789,16 +789,16 @@ namespace StudyNotes
         public static DialogResult Show(IWin32Window owner, string text, string caption) { return Show(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.None); }
         public static DialogResult Show(IWin32Window owner, string text, string caption, MessageBoxButtons buttons) { return Show(owner, text, caption, buttons, MessageBoxIcon.None); }
         public static DialogResult Show(IWin32Window owner, string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon,
-            MessageBoxDefaultButton def = MessageBoxDefaultButton.Button1)
+            MessageBoxDefaultButton def = MessageBoxDefaultButton.Button1, string[] labels = null)
         {
-            using (var d = new MessageCard(text, caption, buttons, icon, def))
+            using (var d = new MessageCard(text, caption, buttons, icon, def, labels))
                 return d.ShowInApp(owner);
         }
     }
 
     sealed class MessageCard : Form
     {
-        public MessageCard(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def)
+        public MessageCard(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, string[] labels = null)
         {
             SuspendLayout();
             Theme.Dpi(this);
@@ -831,7 +831,9 @@ namespace StudyNotes
             var made = new List<Button>();
             for (int i = 0; i < specs.Count; i++)
             {
-                var b = Theme.MakeButton(specs[i].Key, i == defIndex, 90);
+                // labels, when given, replace the buttons' words in order (the results stay the same)
+                string word = labels != null && i < labels.Length && !string.IsNullOrEmpty(labels[i]) ? labels[i] : specs[i].Key;
+                var b = Theme.MakeButton(word, i == defIndex, Math.Max(90, TextRenderer.MeasureText(word, Font).Width + 32));
                 b.DialogResult = specs[i].Value;
                 made.Add(b);
             }

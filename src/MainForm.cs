@@ -17,6 +17,7 @@ namespace StudyNotes
         static Font BodyFont { get { return Theme.BodyFont; } }
         static Font H1Font { get { return Theme.H1Font; } }
         static Font H2Font { get { return Theme.H2Font; } }
+        static Font H3Font { get { return Theme.H3Font; } }
 
         class ToolInfo { public string Glyph, Text, Short; public bool Compact, Letter; public Func<Color> Bar; }
         readonly Dictionary<ToolStripItem, ToolInfo> toolInfo = new Dictionary<ToolStripItem, ToolInfo>();
@@ -64,6 +65,7 @@ namespace StudyNotes
         public MainForm()
         {
             data = Storage.Load();
+            Cards.ReverseAll = data.Settings.ReverseCards;
             Theme.Load(data.Settings);
             BuildListFonts();
 
@@ -147,6 +149,7 @@ namespace StudyNotes
             {
                 Item("Heading 1", Keys.Control | Keys.D1, () => SetBlock(1)),
                 Item("Heading 2", Keys.Control | Keys.D2, () => SetBlock(2)),
+                Item("Heading 3", Keys.Control | Keys.D3, () => SetBlock(3)),
                 Item("Normal text", Keys.Control | Keys.D0, () => SetBlock(0)),
                 new ToolStripSeparator(),
                 Item("Bold", Keys.Control | Keys.B, () => ToggleStyle(FontStyle.Bold)),
@@ -177,6 +180,9 @@ namespace StudyNotes
             {
                 Item("Review flashcards", Keys.Control | Keys.R, () => OpenReview(null), null, false, typeof(ReviewForm)),
                 Item("Quiz", Keys.Control | Keys.Q, () => OpenQuiz(null), null, false, typeof(QuizForm)),
+                Item("Cram (no schedule changes)", Keys.Control | Keys.Shift | Keys.R, () => OpenReview(null, true), null, false, typeof(ReviewForm)),
+                Item("Practice exam", Keys.Control | Keys.Shift | Keys.Q, () => OpenExam(null), null, false, typeof(ExamSimForm)),
+                Item("Card browser", Keys.Control | Keys.Shift | Keys.A, () => OpenCardBrowser(null), null, false, typeof(CardBrowserForm)),
                 Item("Self-test this note", Keys.Control | Keys.T, OpenSelfTest, null, false, typeof(SelfTestForm)),
                 new ToolStripSeparator(),
                 Item("Start / pause Pomodoro", Keys.F5, ToggleTimer, null, true),
@@ -215,6 +221,7 @@ namespace StudyNotes
                 CheckItem("Check spelling", Keys.None, () => !data.Settings.NoSpellCheck, ToggleSpelling),
                 CheckItem("Maths as you type (x^2, \\pi)", Keys.None, () => !data.Settings.NoMathTyping, () => { data.Settings.NoMathTyping = !data.Settings.NoMathTyping; Storage.Save(data); }),
                 CheckItem("Quick insert menu (type /)", Keys.None, () => !data.Settings.NoSlashMenu, () => { data.Settings.NoSlashMenu = !data.Settings.NoSlashMenu; Storage.Save(data); }),
+                CheckItem("Warn before folding clears Undo", Keys.None, () => !data.Settings.NoFoldWarning, () => { data.Settings.NoFoldWarning = !data.Settings.NoFoldWarning; Storage.Save(data); }),
                 new ToolStripSeparator(),
                 Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,", false, typeof(AppearanceDialog)),
                 themeMenu,
@@ -436,6 +443,9 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 Item("Review this subject", Keys.None, () => OpenReview(curSubject)),
                 Item("Quiz this subject", Keys.None, () => OpenQuiz(curSubject)),
+                Item("Cram this subject", Keys.None, () => OpenReview(curSubject, true)),
+                Item("Practice exam on this subject", Keys.None, () => OpenExam(curSubject)),
+                Item("Browse this subject's cards", Keys.None, () => OpenCardBrowser(curSubject)),
                 new ToolStripSeparator(),
                 Item("Move up", Keys.None, () => MoveSubject(-1)),
                 Item("Move down", Keys.None, () => MoveSubject(1)),
@@ -450,6 +460,11 @@ namespace StudyNotes
                 Item("Rename topic...", Keys.None, RenameTopic, "F2"),
                 Item("Move up", Keys.None, () => MoveTopic(-1)),
                 Item("Move down", Keys.None, () => MoveTopic(1)),
+                new ToolStripSeparator(),
+                Item("Review this topic", Keys.None, () => OpenReview(curTopic)),
+                Item("Quiz this topic", Keys.None, () => OpenQuiz(curTopic)),
+                Item("Cram this topic", Keys.None, () => OpenReview(curTopic, true)),
+                Item("Browse this topic's cards", Keys.None, () => OpenCardBrowser(curTopic)),
                 new ToolStripSeparator(),
                 Item("Delete topic...", Keys.None, DeleteTopic, "Del"),
             });
@@ -1408,7 +1423,7 @@ namespace StudyNotes
             int end = t.IndexOf('\n', Math.Min(t.Length, s0 + l0));
             if (end < 0) end = t.Length;
             editor.Select(start, Math.Max(0, end - start));
-            var f = level == 1 ? H1Font : level == 2 ? H2Font : BodyFont;
+            var f = level == 1 ? H1Font : level == 2 ? H2Font : level == 3 ? H3Font : BodyFont;
             editor.SelectionFont = f;
             if (level > 0) editor.SelectionBullet = false;
             editor.Select(s0, l0);
@@ -1930,6 +1945,7 @@ namespace StudyNotes
             UnfoldBeforeEdit(e);
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
             if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
+            if (HeadingEnter()) { e.SuppressKeyPress = true; return; }
             if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
             int p = editor.SelectionStart;
             if (p < editor.TextLength && editor.Raw[p] != '\n') return;
@@ -1938,6 +1954,20 @@ namespace StudyNotes
             editor.SelectionIndent = 0;
             editor.SelectionFont = BodyFont;
             editor.SelectionColor = Theme.Text;
+            MarkDirty();
+        }
+
+        // "Explain: question" with the answer on the lines under it: Review compares a written explanation with them
+        void InsertExplainTemplate()
+        {
+            if (!CanFormat) return;
+            int s = editor.SelectionStart;
+            string t = editor.Raw;
+            bool needNl = s > 0 && s <= t.Length && t[s - 1] != '\n';
+            const string q = "Question to explain";
+            editor.SelectionLength = 0;
+            editor.SelectedText = (needNl ? "\n" : "") + "Explain: " + q + "\nThe explanation, in a few lines.\n";
+            editor.Select(s + (needNl ? 1 : 0) + "Explain: ".Length, q.Length);
             MarkDirty();
         }
 
@@ -1973,18 +2003,67 @@ namespace StudyNotes
 
         // ───────────────────────── study windows ─────────────────────────
 
-        void OpenReview(Subject s)
+        // s is a Subject, a Topic or null (everything)
+        void OpenReview(object s, bool cram = false)
         {
             SaveCurrent();
-            using (var f = new ReviewForm(data, SaveAll, () => FocusRunning, s)) f.ShowInApp(this);
+            using (var f = new ReviewForm(data, SaveAll, () => FocusRunning, s, cram))
+            {
+                f.ShowInApp(this);
+                ReloadChanged(f.ChangedNotes);
+            }
             UpdateStatus();
         }
 
-        void OpenQuiz(Subject s)
+        void OpenQuiz(object s)
         {
             SaveCurrent();
             using (var f = new QuizForm(data, SaveAll, () => FocusRunning, s)) f.ShowInApp(this);
             UpdateStatus();
+        }
+
+        void OpenExam(object s)
+        {
+            SaveCurrent();
+            List<Card> practise = null;
+            using (var f = new ExamSimForm(data, SaveAll, () => FocusRunning, s, cards => practise = cards)) f.ShowInApp(this);
+            if (practise != null)
+                using (var q = new QuizForm(data, SaveAll, () => FocusRunning, null, practise)) q.ShowInApp(this);
+            UpdateStatus();
+        }
+
+        void OpenCardBrowser(object s)
+        {
+            SaveCurrent();
+            Note open = null;
+            using (var f = new CardBrowserForm(data, SaveAll, n => open = n, s))
+            {
+                f.ShowInApp(this);
+                ReloadChanged(f.ChangedNotes);
+            }
+            UpdateStatus();
+            if (open != null && data.SubjectOf(open) != null)
+            {
+                if (ShownInOtherPane(open)) Activate(Other);
+                else if (open != curNote) SelectNote(open);
+            }
+        }
+
+        /// Notes changed from a study page (a card edited): an open one shows the new text.
+        void ReloadChanged(IEnumerable<Note> notes)
+        {
+            foreach (var n in notes.ToList())
+            {
+                if (n == curNote) LoadNote(n);
+                else if (ShownInOtherPane(n))
+                {
+                    var back = Active;
+                    Activate(Other);
+                    LoadNote(n);
+                    Activate(back);
+                }
+            }
+            nav.Invalidate();
         }
 
         void OpenSelfTest()
@@ -2179,6 +2258,9 @@ namespace StudyNotes
             {
                 entry("Review flashcards", "Ctrl+R", "\uE7BE", () => OpenReview(null), false),
                 entry("Quiz", "Ctrl+Q", "\uE897", () => OpenQuiz(null), false),
+                entry("Cram (no schedule changes)", "Ctrl+Shift+R", "\uE945", () => OpenReview(null, true), false),
+                entry("Practice exam", "Ctrl+Shift+Q", "\uE916", () => OpenExam(null), false),
+                entry("Card browser", "Ctrl+Shift+A", "\uE8FD", () => OpenCardBrowser(null), false),
                 entry("Self-test this note", "Ctrl+T", "\uE890", OpenSelfTest, false),
                 new ToolStripSeparator(),
                 entry("Insert flashcard line  (term :: answer)", "Ctrl+Shift+F", "\uE710", InsertCardTemplate, true),
@@ -2272,7 +2354,7 @@ namespace StudyNotes
             int mins = t == null ? 0 : t.FocusMinutes;
             todayLabel.Text = "Today: " + (mins < 60 ? mins + " min" : (mins / 60) + "h " + (mins % 60) + "m") + " studied";
             var cards = Cards.Extract(data);
-            int due = cards.Count(c => Cards.IsDue(data, c));
+            int due = Cards.DueCount(data, cards);
             dueLabel.Text = due == 0 ? "No cards due" : due + " card" + (due == 1 ? "" : "s") + " due  (Ctrl+R)";
             dueLabel.ForeColor = due > 0 ? Theme.Accent : Theme.Text;
             var next = data.Subjects.Where(s => s.DaysToExam().HasValue && s.DaysToExam().Value >= 0).OrderBy(s => s.DaysToExam().Value).FirstOrDefault();

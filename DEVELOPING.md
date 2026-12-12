@@ -81,8 +81,10 @@ double-click can edit them.
 - src/Sidebar.cs: the left sidebar (Home, subjects that open to show topics and notes, drag and drop)
 - src/Home.cs: the Home page and its customizable cards
 - src/Model.cs: data classes and saving (JSON in %AppData%\StudyNotes)
-- src/Cards.cs: flashcard extraction ("term :: answer" and {{cloze}}) and spaced repetition
-- src/StudyForms.cs: Review and Quiz windows
+- src/Cards.cs: flashcard extraction ("term :: answer", "term ::: answer", {{cloze}}, "Explain:" cards), spaced repetition, suspend/bury, the daily new-card limit
+- src/CardTools.cs: editing a card's line from outside its note (`CardEdit`), the card edit dialog and the Card browser
+- src/StudyForms.cs: Review (with Cram, typed answers and explain cards) and Quiz pages, and their shared subject/topic picker
+- src/ExamSim.cs: the timed practice exam and its score report
 - src/ExtraForms.cs: Self-test and Stats windows
 - src/Insights.cs: mastery, exam readiness and time-of-day figures
 - src/Mistakes.cs: the mistake journal and the bar that asks why after a wrong answer

@@ -53,11 +53,15 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Import.cs | Pictures (RTF encoding), NoteBuilder, Quizlet/Anki and .docx import, OCR, import dialogs |
 | Calendar.cs | Planner (review sessions before exams, .ics export), ExamDialog (exams and homework), CalendarForm (Ctrl+Shift+D) |
 | Insights.cs | Mastery (card strength), exam readiness, time-of-day stats; used by StatsForm, the Calendar and the status bar |
+| Cards.cs | Card parsing (`::`, `:::`, `{{cloze}}`, `Explain:`), SM-2 grading, suspend/bury/reset, daily new-card limit, `KeyWords` |
+| CardTools.cs | `CardEdit` (rewrites a card's line inside the note's RTF and moves its history), `CardEditDialog`, `CardBrowserForm` (Ctrl+Shift+A) |
+| StudyForms.cs | `StudyWindow` (subject/topic picker, `PickedCards`, `ChangedNotes`), `ReviewForm` (Review and Cram), `QuizForm` |
+| ExamSim.cs | `ExamSimForm`: timed practice exam (Ctrl+Shift+Q) and score report |
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
 | Fields.cs | Themed inputs: `TextField` (rounded frame for a TextBox), `NumberBox`, `PickBox` (drop-down list), `DateBox` (month popup), all on `FieldBase` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
-| Dialogs.cs, ExtraForms.cs, StudyForms.cs | Other windows |
+| Dialogs.cs, ExtraForms.cs | Other windows |
 
 ## Rules that are easy to break
 - **Notes are stored in canonical RTF**: text colour (30,30,30), white background, Segoe UI, each
@@ -98,6 +102,19 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   Card strength is Interval/21 capped at 1 (lapsed = 0, overdue fades). Readiness = 75% mastery +
   25% review sessions done since `Exam.Added` (null for older exams: the last 7 days), minus up to
   25% for due cards. Red/yellow/green cut-offs are `Insights.Weak` (0.40) and `Strong` (0.75).
+- **Card kinds (1.7 beta 2)**: `a :: b` makes a forward card and a reverse card (`IsReverse`, key = forward key + `|rev`);
+  reverse cards are shown only with `Settings.ReverseCards` (`Cards.ReverseAll`) or when the line uses `:::` (`TwoWay`).
+  `Explain: question` (or `Explain it:`) takes the lines under it, up to a blank line or a card line, as its answer
+  (key `subjectId|explain|question`); Review compares a typed explanation with them through `Cards.KeyWords`. Quiz and the
+  exam skip explain cards. `Card.Line` is the trimmed source line, used by `CardEdit.ReplaceLine`.
+- **Suspend/bury**: `CardState.Suspended`, `CardState.BuriedUntil` (yyyy-MM-dd; Grade clears it). `Cards.IsDue` is false for
+  both; `Cards.Active` filters them out of quizzes and exams. A leech is `Lapses >= Cards.LeechAt` (8); Review offers to
+  rewrite or suspend it at 8 lapses and every 4 after.
+- **New-card limit**: `Settings.NewCardsPerDay` (0 = 20, -1 = none), counted in `DayLog.NewCards` when a new card is first
+  graded. Every "cards due" count goes through `Cards.DueCount` (reviews + new cards up to today's limit).
+- Cram (`ReviewForm` mode 1) and the exam never call `Cards.Grade`. Study pages that edit a card add the note to
+  `ChangedNotes`; MainForm reloads it afterwards (`ReloadChanged`), including in the other split pane.
+- Themed buttons (`Theme.PaintButton`) draw several lines when the text has `\n`, and left-aligned when TextAlign is a Left value.
 - **Mistakes**: `AppData.Mistakes` (capped at `MaxMistakes`) gets an entry from `AddMistake` for
   every Again in Review and every wrong Quiz answer; the reason and note are filled in later.
   "Practise these" opens `QuizForm` with a card list, because a quiz doesn't change SRS schedules.
@@ -150,7 +167,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
-  Folding clears undo. Hidden text was tried first, but RichEdit still draws hidden table rows as empty boxes.
+  Folding clears undo, so OkToFold warns first when editor.CanUndo (off via Settings.NoFoldWarning; its card uses
+  Msg.Show(..., labels) for custom button words). Hidden text was tried first, but RichEdit still draws hidden table rows as empty boxes.
+- **Headings**: three sizes, H1 20pt, H2 15pt, H3 13pt bold (Theme.H1Font/H2Font/H3Font); headings are recognised only by font size
+  (ScanHeadings: H3 from 12.5pt). Typing #, ## or ### then a space at a line start makes one (HashHeading), and
+  Enter at the end of a heading starts normal text (HeadingEnter).
 - Each pane's editor is wired in `CreatePane`, every handler guarded with `if (ed != editor) return;`
   (`editor`, `titleBox`, ... always point at the active pane). The same note never opens in both panes.
 - Deleting a note or subject moves it to `AppData.Trash` (30 days, `TrashItem.Days`); `AppData.Fix` drops
@@ -228,6 +249,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Program.cs currently says 1.7.0-beta.1.
 - Next: wait for the owner's feedback on 1.7 beta 1 (nothing in it was clicked by hand yet; it was tested in an
   off-screen harness). Known limitation: fixed-width tables overflow the narrower split-view pane.
+- Unreleased, waiting to become 1.7 beta 2: the fold warning, # / ## / ### headings, and the study features (card
+  browser, suspend/bury, leeches, typed answers, reverse cards, cram, daily new-card limit, topic study, interleaved
+  quiz, practice exam, explain cards). Tested off-screen with scratch `studytest.ps1` + `studydrv.cs` (drives pages from a
+  timer inside their modal loops).
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google

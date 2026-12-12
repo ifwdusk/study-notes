@@ -321,7 +321,7 @@ namespace StudyNotes
             c.Line(DateTime.Today.ToString("dddd, d MMMM", CultureInfo.CurrentCulture), Theme.UiFont(10.5f), Theme.SubText);
             if (!string.IsNullOrWhiteSpace(S.HomeMessage)) { c.Gap(4); c.Line(S.HomeMessage.Trim(), Theme.UiFont(10.5f, FontStyle.Italic), Theme.Accent); }
             var bits = new List<string>();
-            int due = Cards.Extract(Data).Count(x => Cards.IsDue(Data, x));
+            int due = Cards.DueCount(Data, Cards.Extract(Data));
             bits.Add(due == 0 ? "No cards due" : due + (due == 1 ? " card" : " cards") + " due");
             var next = NextDates(30).FirstOrDefault();
             if (next != null) bits.Add("next: " + next.Label + " " + DaysText(next.Day));
@@ -339,7 +339,7 @@ namespace StudyNotes
             c.Gap(10);
             int streak = Data.Streak();
             c.Item(streak > 0 ? streak + "-day streak" : "No streak yet", streak > 0 ? "keep it going" : "study today to start one", Theme.Accent, null);
-            int due = Cards.Extract(Data).Count(x => Cards.IsDue(Data, x));
+            int due = Cards.DueCount(Data, Cards.Extract(Data));
             c.Item(due == 0 ? "No cards due" : due + (due == 1 ? " card due" : " cards due"), due > 0 ? "Review" : "", Theme.Accent, due > 0 ? (Action)(() => host.Command("review")) : null);
             var today = Planner.Sessions(Data).Where(p => p.Date == DateTime.Today && !p.Done).ToList();
             foreach (var p in today.Take(4))

@@ -166,6 +166,8 @@ namespace StudyNotes
         [DataMember] public int Reps;
         [DataMember] public int Lapses;
         [DataMember] public string Due; // yyyy-MM-dd
+        [DataMember] public bool Suspended;     // left out of every study mode until unsuspended (1.7)
+        [DataMember] public string BuriedUntil; // yyyy-MM-dd: left out until that day; null = not buried (1.7)
     }
 
     [DataContract]
@@ -176,6 +178,7 @@ namespace StudyNotes
         [DataMember] public int CardsReviewed;
         [DataMember] public int QuizQuestions;
         [DataMember] public int NotesEdited;
+        [DataMember] public int NewCards;       // new cards first studied that day, for the daily limit (1.7)
         // per hour of the day (0-23), recorded from 1.5 on; null before
         [DataMember] public int[] HourMinutes;  // minutes studied
         [DataMember] public int[] HourAnswers;  // flashcard and quiz answers
@@ -255,6 +258,10 @@ namespace StudyNotes
         [DataMember] public bool NoSpellCheck;         // false = misspelled words are underlined
         [DataMember] public bool NoMathTyping;         // false = x^2, H_2 and \alpha turn into maths as you type
         [DataMember] public bool NoSlashMenu;          // false = typing / opens the quick insert menu
+        [DataMember] public bool NoFoldWarning;        // false = warn that folding clears Undo (1.7)
+        [DataMember] public int NewCardsPerDay;        // new flashcards a day: 0 = 20, -1 = no limit (1.7)
+        [DataMember] public bool ReverseCards;         // also ask every term :: answer card backwards (1.7)
+        [DataMember] public bool ReviewTyped;          // type the answer in Review before it's shown (1.7)
 
         public Settings CloneAppearance()
         {

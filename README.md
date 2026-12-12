@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->**[Try the beta: 1.7 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.7-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
+<!-- beta -->**[Try the beta: 1.7 beta 2](https://github.com/ifwdusk/study-notes/releases/tag/v1.7-beta.2)**: new features early, maybe with rough edges.<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -19,15 +19,16 @@ Click **More info**, then **Run anyway**.
 - **Notes** organised by subject and topic in one sidebar (pin notes to the top), with text colours, highlights in six colours, and small comments under any line
 - **Pictures** (paste or drag them in) and **checklists** you tick off
 - **Tables**, coloured **callout boxes** (Key idea, Definition, Exam tip, Common mistake) and **equations** (type `x^2` or simple LaTeX)
-- Type **/** for a quick menu of headings, lists, tables, callouts, flashcards, pictures and dates; **right-click** for everything else
+- Type **/** for a quick menu of headings, lists, tables, callouts, flashcards, pictures and dates, or **#**, **##** or **###** and a space for a big, medium or small heading; **right-click** for everything else
 - **Headings that fold** up their section, an **outline** of every heading beside the note, and a word count with reading time
 - **Templates**: Cornell notes, lab report, essay plan, vocabulary list and chapter summary
 - **Spell check** with your own dictionary for subject words
 - **Split view** for two notes side by side
 - **Version history** of each note with restore, and a **Trash** that keeps deleted notes and subjects for 30 days
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
-- **Flashcards** written right in your notes (`term :: answer` or `{{cloze}}`), reviewed with spaced repetition
-- **Quiz** and **self-test** modes
+- **Flashcards** written right in your notes (`term :: answer`, `term ::: answer` to ask both ways, `{{cloze}}`, or `Explain:` cards you answer in your own words), reviewed with spaced repetition: type your answers if you like, cap new cards a day, and study a whole subject or a single topic
+- **Card browser** with every card in one table: search, edit, suspend, bury or reset; cards you keep forgetting are flagged so you can rewrite them
+- **Quiz** (one subject or all of them mixed), **cram** the night before without touching review schedules, a timed **practice exam** with a score report, and **self-test**
 - **Stats**: a red, yellow and green map of how well you know each topic, when you study best, and how ready you are for each exam
 - **Mistake journal**: every wrong answer saved with why you got it wrong, so you can practise those cards
 - **Calendar** with your exams and homework, a **study plan** that spreads review over the weeks before each exam, and export to Google Calendar, Outlook or Apple Calendar

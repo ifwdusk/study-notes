@@ -23,7 +23,8 @@ namespace StudyNotes
             slashAll = new List<SlashCommand>
             {
                 c("Heading 1", "Big section title", "", "h1 title", () => SetBlock(1)),
-                c("Heading 2", "Smaller heading", "", "h2 subtitle", () => SetBlock(2)),
+                c("Heading 2", "Medium heading", "", "h2 subtitle", () => SetBlock(2)),
+                c("Heading 3", "Small heading", "", "h3 subheading small", () => SetBlock(3)),
                 c("Text", "Plain text", "", "normal paragraph body", () => SetBlock(0)),
                 c("Bullet list", "A list with dots", "", "ul points", () => { if (!editor.SelectionBullet) ToggleBullet(); }),
                 c("Checklist", "Boxes to tick", "", "todo tasks check", ToggleChecklist),
@@ -34,6 +35,7 @@ namespace StudyNotes
                 c("Common mistake", "Red box for a trap to avoid", "", "callout box warning error", () => InsertCallout(3)),
                 c("Flashcard", "Term :: answer", "", "card term answer", InsertCardTemplate),
                 c("Fill in the blank", "Hide words for self-test {{ }}", "", "cloze hide blank", WrapCloze),
+                c("Explain card", "Explain it in your own words", "\uE8BD", "explain card essay describe", InsertExplainTemplate),
                 c("Equation", "Fractions, powers and roots", "", "math maths formula latex", InsertEquation),
                 c("Picture", "From a file", "", "image photo", InsertPictureFromFile),
                 c("Date", DateTime.Today.ToString("d MMMM yyyy"), "", "today day", InsertDate),

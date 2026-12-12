@@ -160,7 +160,7 @@ namespace StudyNotes
                     .OrderBy(t => t.Item2.Started ? 1 : 0).ThenBy(t => t.Item2.Score).ThenBy(t => t.Item1.Title).ToList();
                 heatData.Add(Tuple.Create(s, Insights.Of(d, cs), notes));
             }
-            int due = all.Count(c => Cards.IsDue(d, c));
+            int due = Cards.DueCount(d, all);
             int mastered = all.Count(c => Cards.IsMastered(d, c));
             var today = d.Day(DateTime.Today);
 
@@ -286,7 +286,7 @@ namespace StudyNotes
                 it.SubItems.Add(s.Notes.Count.ToString());
                 it.SubItems.Add(cs.Count.ToString());
                 it.SubItems.Add(cs.Count == 0 ? "—" : (100 * m / cs.Count) + "%");
-                it.SubItems.Add(cs.Count(c => Cards.IsDue(data, c)).ToString());
+                it.SubItems.Add(Cards.DueCount(data, cs).ToString());
                 it.SubItems.Add(r == null ? "—" : r.Exam.Label(s) + ", " + Subject.ExamText((int)(r.Exam.When().Value - DateTime.Today).TotalDays).Replace("exam ", ""));
                 it.SubItems.Add(r == null || !r.Known ? "—" : r.Percent + "%");
                 list.Items.Add(it);
