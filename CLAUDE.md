@@ -243,16 +243,15 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   sidebar, Study toolbar drop-down, themed inputs from Fields.cs, customizable Pomodoro timer, errors.log).
   It went straight from beta 4 to stable; the beta 5 work (Pomodoro, faster Customize, themed inputs) was
   never released as a beta.
-- Latest beta: **v1.7-beta.1** (right-click menus, slash menu, tables, callout boxes, folding headings, outline,
-  word count, templates, version history, Trash, pin to top/favourites, split view, spell check, equations).
-  The README beta link points at it.
-- Program.cs currently says 1.7.0-beta.1.
-- Next: wait for the owner's feedback on 1.7 beta 1 (nothing in it was clicked by hand yet; it was tested in an
-  off-screen harness). Known limitation: fixed-width tables overflow the narrower split-view pane.
-- Unreleased, waiting to become 1.7 beta 2: the fold warning, # / ## / ### headings, and the study features (card
-  browser, suspend/bury, leeches, typed answers, reverse cards, cram, daily new-card limit, topic study, interleaved
-  quiz, practice exam, explain cards). Tested off-screen with scratch `studytest.ps1` + `studydrv.cs` (drives pages from a
-  timer inside their modal loops).
+- Latest beta: **v1.7-beta.2**. Beta 1 had right-click menus, slash menu, tables, callout boxes, folding headings, outline,
+  word count, templates, version history, Trash, pin to top/favourites, split view, spell check, equations. Beta 2 added the
+  fold warning, # / ## / ### headings, and the study features (card browser, suspend/bury, leeches, typed answers, reverse
+  cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards). The README beta link
+  points at beta 2.
+- Program.cs currently says 1.7.0-beta.2.
+- Next: wait for the owner's feedback on 1.7 betas 1 and 2. Nothing in them was clicked by hand yet: they were tested
+  off-screen (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer
+  inside their modal loops). Known limitation: fixed-width tables overflow the narrower split-view pane.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
