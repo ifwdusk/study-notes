@@ -239,19 +239,15 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.6** (everything in one window as pages/cards, animations, Home page, topics in one
-  sidebar, Study toolbar drop-down, themed inputs from Fields.cs, customizable Pomodoro timer, errors.log).
-  It went straight from beta 4 to stable; the beta 5 work (Pomodoro, faster Customize, themed inputs) was
-  never released as a beta.
-- Latest beta: **v1.7-beta.2**. Beta 1 had right-click menus, slash menu, tables, callout boxes, folding headings, outline,
-  word count, templates, version history, Trash, pin to top/favourites, split view, spell check, equations. Beta 2 added the
-  fold warning, # / ## / ### headings, and the study features (card browser, suspend/bury, leeches, typed answers, reverse
-  cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards). The README beta link
-  points at beta 2.
-- Program.cs currently says 1.7.0-beta.2.
-- Next: wait for the owner's feedback on 1.7 betas 1 and 2. Nothing in them was clicked by hand yet: they were tested
-  off-screen (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer
-  inside their modal loops). Known limitation: fixed-width tables overflow the narrower split-view pane.
+- Latest stable: **v1.7** (Dec 2026): everything from 1.7 betas 1 and 2. Editor: right-click menus, slash menu, tables,
+  callout boxes, folding headings (with a warning), # / ## / ### headings, outline, word count, templates, version history,
+  Trash, pin/favourites, split view, spell check, equations. Study: card browser, suspend/bury, leeches, typed answers,
+  reverse cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards.
+- Latest beta: none newer than stable (last was v1.7-beta.2). The README beta link says "No beta right now".
+- Program.cs currently says 1.7.0.
+- Next: wait for the owner's feedback. Nothing in 1.7 was clicked by hand before release: it was tested off-screen
+  (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
+  modal loops). Known limitation: fixed-width tables overflow the narrower split-view pane.
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
