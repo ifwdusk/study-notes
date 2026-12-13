@@ -14,7 +14,7 @@ namespace StudyNotes
     ///   that never touches the note;
     /// - clicks in the left margin (MarginDown), used to fold headings;
     /// - character formatting through TOM without moving the selection.
-    public class NoteEditor : RichTextBox
+    public partial class NoteEditor : RichTextBox
     {
         Rectangle[] shade;
         public Rectangle[] Shade
@@ -133,6 +133,27 @@ namespace StudyNotes
         {
             SendMessage(Handle, 0x000B /* WM_SETREDRAW */, (IntPtr)(on ? 0 : 1), IntPtr.Zero);
             if (!on) Invalidate();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct POINTL { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, ref POINTL w, IntPtr l);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, ref POINTL l);
+
+        // RichTextBox limits both of these to Text.Length, which leaves out table markers: near the
+        // end of a note with tables, positions came back as 0,0 and clicks hit the wrong character.
+        public override Point GetPositionFromCharIndex(int index)
+        {
+            if (!IsHandleCreated || index < 0 || index > TextLength) return Point.Empty;
+            var p = new POINTL();
+            SendMessage(Handle, 0xD6 /* EM_POSFROMCHAR */, ref p, (IntPtr)index);
+            return new Point(p.X, p.Y);
+        }
+
+        public override int GetCharIndexFromPosition(Point pt)
+        {
+            var p = new POINTL { X = pt.X, Y = pt.Y };
+            int i = (int)SendMessage(Handle, 0xD7 /* EM_CHARFROMPOS */, IntPtr.Zero, ref p);
+            return Math.Max(0, Math.Min(i, TextLength - 1));
         }
 
         public int FirstVisibleChar { get { return GetCharIndexFromPosition(new Point(TextLeft + 2, 2)); } }

@@ -74,6 +74,37 @@ namespace StudyNotes
             finally { Cards.ReverseAll = keep; }
         }
 
+        static bool CopyState(AppData data, Card from, Card to)
+        {
+            var st = Cards.State(data, from, false);
+            if (st == null) return false;
+            var copy = Cards.State(data, to, true);
+            copy.Ease = st.Ease; copy.Interval = st.Interval; copy.Reps = st.Reps; copy.Lapses = st.Lapses;
+            copy.Due = st.Due; copy.Suspended = st.Suspended; copy.BuriedUntil = st.BuriedUntil;
+            return true;
+        }
+
+        /// Every card a note makes, both directions included.
+        public static List<Card> AllCards(Subject s, Note n)
+        {
+            bool keep = Cards.ReverseAll;
+            Cards.ReverseAll = true;
+            try { return Cards.Of(s, n).ToList(); }
+            finally { Cards.ReverseAll = keep; }
+        }
+
+        /// After words were replaced all over a note: cards whose text changed keep their review
+        /// history. The old entries stay too, so undoing the replacement loses nothing. Does
+        /// nothing when the replacement made or removed cards, since they can't be matched up.
+        public static void KeepHistory(AppData data, List<Card> olds, List<Card> news)
+        {
+            if (olds.Count != news.Count) return;
+            var before = new HashSet<string>(olds.Select(c => c.Key));
+            for (int i = 0; i < olds.Count; i++)
+                if (olds[i].Key != news[i].Key && !before.Contains(news[i].Key) && Cards.State(data, news[i], false) == null)
+                    CopyState(data, olds[i], news[i]);
+        }
+
         /// Opens the edit card for c. Returns the edited card (or c when nothing changed, null if
         /// cancelled or the line couldn't be changed). With leech, the card starts over as new.
         public static Card Edit(IWin32Window owner, AppData data, Card c, bool leech, Action<Note> changed)
@@ -103,12 +134,7 @@ namespace StudyNotes
             for (int i = 0; i < olds.Count && i < news.Count; i++)
             {
                 if (olds[i].Key == news[i].Key) continue;
-                var st = Cards.State(data, olds[i], false);
-                if (st == null) continue;
-                var moved = Cards.State(data, news[i], true);
-                moved.Ease = st.Ease; moved.Interval = st.Interval; moved.Reps = st.Reps; moved.Lapses = st.Lapses;
-                moved.Due = st.Due; moved.Suspended = st.Suspended; moved.BuriedUntil = st.BuriedUntil;
-                Cards.Reset(data, olds[i]);
+                if (CopyState(data, olds[i], news[i])) Cards.Reset(data, olds[i]);
             }
             var result = index >= 0 && index < news.Count ? news[index] : news.FirstOrDefault();
             if (leech && result != null)

@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->_No beta right now._<!-- /beta -->
+<!-- beta -->**[Try the beta: 1.8 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.8-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -24,6 +24,7 @@ Click **More info**, then **Run anyway**.
 - **Templates**: Cornell notes, lab report, essay plan, vocabulary list and chapter summary
 - **Spell check** with your own dictionary for subject words
 - **Split view** for two notes side by side
+- **Find and replace** in a note (Ctrl+F), and **quick open** (Ctrl+P): type part of a name to jump to any note or run any command
 - **Version history** of each note with restore, and a **Trash** that keeps deleted notes and subjects for 30 days
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
 - **Flashcards** written right in your notes (`term :: answer`, `term ::: answer` to ask both ways, `{{cloze}}`, or `Explain:` cards you answer in your own words), reviewed with spaced repetition: type your answers if you like, cap new cards a day, and study a whole subject or a single topic
@@ -35,7 +36,7 @@ Click **More info**, then **Run anyway**.
 - **Import dates** from a syllabus or school calendar
 - **Pomodoro timer** for focused study sessions, with your own lengths for focus and breaks
 - **Export** your notes to PDF
-- **Back up** everything to one file, and restore it on another PC
+- **Back up** everything to one file, and restore it on another PC; a **daily backup** is kept for the last 14 days you used the app
 - **Themes**: 9 light and dark themes, accent colours, fonts and text size
   (Theme button on the toolbar, or Ctrl+, for everything)
 - **One window**: everything opens as a page or card inside the app, with smooth animations
@@ -45,7 +46,8 @@ Click **More info**, then **Run anyway**.
 The app checks for updates when it starts and shows what's new before installing.
 You can also use **Help > Check for updates**.
 
-Beta copies update only to newer betas. To go back to stable, download the
+Beta copies update to newer betas, and to the stable version once it's finished (from 1.8 beta 1 on).
+To go back to stable sooner, download the
 [latest stable release](https://github.com/ifwdusk/study-notes/releases/latest).
 
 Your notes are kept in `%AppData%\StudyNotes`, so updating or switching versions never loses them.

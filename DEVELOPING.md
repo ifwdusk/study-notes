@@ -24,8 +24,8 @@ Help > Check for updates does the same on demand.
 
 ### Beta channel
 Betas are GitHub pre-releases tagged like `v1.2-beta.1`. A beta copy of the app (its
-AssemblyInformationalVersion in src/Program.cs ends in `-beta.N`) checks only betas and
-offers newer betas; stable copies check only the latest stable release and never see betas.
+AssemblyInformationalVersion in src/Program.cs ends in `-beta.N`) offers whatever is newest: the
+next beta, or the stable release once it's out; stable copies check only the latest stable release and never see betas.
 
 ### Publishing
 publish.ps1 sets the version, builds, updates the README's beta link, commits, pushes and

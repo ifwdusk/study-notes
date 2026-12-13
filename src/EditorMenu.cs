@@ -28,6 +28,7 @@ namespace StudyNotes
         {
             rawCache = null;
             if (loading) return;
+            FindTextChanged();
             SlashTextChanged();
             ScheduleHeadingScan();
         }
@@ -296,12 +297,45 @@ namespace StudyNotes
 
         // ───────────── blocks ─────────────
 
-        /// The width of the text column in twips, for tables and boxes.
+        /// The width of an editor's text column in twips, for tables and boxes.
+        int TwipsOf(NoteEditor ed, int px)
+        {
+            float k = Theme.Scale(this) * Math.Max(0.5f, ed.ZoomFactor);
+            return (int)(px / k * 15) - 160;
+        }
+
+        /// The width for a new table or box. In split view it's the width it would have with one
+        /// note open: FitTables shows it narrower for now, and it's full width again afterwards.
         int TextWidthTwips()
         {
-            float k = Theme.Scale(this) * Math.Max(0.5f, editor.ZoomFactor);
-            int px = Math.Max(200, editor.TextRight - editor.TextLeft);
-            return Math.Max(2400, Math.Min(11000, (int)(px / k * 15) - 160));
+            int px = SplitOpen ? Math.Max(TextColumn(editorHost.ClientSize.Width), editor.TextRight - editor.TextLeft) : editor.TextRight - editor.TextLeft;
+            return Math.Max(2400, Math.Min(11000, TwipsOf(editor, Math.Max(200, px))));
+        }
+
+        readonly Timer fitTimer = new Timer { Interval = 60 };
+
+        /// Fits the tables once a resize has settled.
+        void ScheduleFit()
+        {
+            fitTimer.Stop();
+            fitTimer.Start();
+        }
+
+        void FitAllTables()
+        {
+            fitTimer.Stop();
+            FitTables(paneA == null ? null : paneA.Editor);
+            if (SplitOpen) FitTables(paneB.Editor);
+        }
+
+        /// Shows tables wider than the text column narrower. The saved note keeps their own widths.
+        void FitTables(NoteEditor ed)
+        {
+            if (ed == null || !ed.IsHandleCreated || ed.TextRight - ed.TextLeft < 120) return;
+            bool was = loading;
+            loading = true;     // it isn't an edit
+            try { ed.FitTables(Math.Max(900, TwipsOf(ed, ed.TextRight - ed.TextLeft))); }
+            finally { loading = was; }
         }
 
         /// Inserts block RTF (a table or box) on its own line at the caret. Returns where it starts.
@@ -321,6 +355,7 @@ namespace StudyNotes
             editor.Select(ls, 0);
             editor.SelectionBullet = false;
             editor.SelectedRtf = rtf;
+            FitTables(editor);
             MarkDirty();
             return ls;
         }
@@ -413,12 +448,8 @@ namespace StudyNotes
         {
             int rs, re;
             if (!TableRowAt(editor.SelectionStart, out rs, out re)) return;
-            editor.Select(rs, re + 2 - rs);
-            var edges = Blocks.CellEdges(editor.SelectedRtf);
-            if (edges.Count == 0) return;
             int at = above ? rs : Math.Min(editor.TextLength, re + 2);
-            editor.Select(at, 0);
-            editor.SelectedRtf = Blocks.EmptyRow(edges);
+            if (!editor.AddRowLike(rs, at)) return;
             editor.Select(at + 2, 0);
             MarkDirty();
         }

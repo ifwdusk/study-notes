@@ -447,8 +447,13 @@ namespace StudyNotes
                 Ser().WriteObject(fs, data);
         }
 
+        /// What to tell the user when data.json couldn't be read at startup (null = all fine).
+        public static string LoadProblem;
+
         public static AppData Load()
         {
+            LoadProblem = null;
+            bool failed = false;
             foreach (var p in new[] { FilePath, BackupPath })
             {
                 try
@@ -457,14 +462,85 @@ namespace StudyNotes
                     using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16))
                     {
                         var d = (AppData)Ser().ReadObject(fs);
-                        if (d != null) { d.Fix(); return d; }
+                        if (d != null)
+                        {
+                            d.Fix();
+                            if (failed) LoadProblem = "the copy from just before the last save";
+                            return d;
+                        }
                     }
                 }
-                catch { /* try backup */ }
+                catch { /* try the next one */ }
+                failed = true;
+                KeepDamaged(p);
+            }
+            if (failed)
+            {
+                foreach (var b in DailyBackups())
+                    try { var d = LoadFrom(b.Value); LoadProblem = "the daily backup from " + b.Key.ToString("dddd d MMMM"); return d; }
+                    catch { }
+                LoadProblem = "";   // nothing readable is left
             }
             var fresh = new AppData();
             fresh.Fix();
             return fresh;
+        }
+
+        /// Puts an unreadable file aside before the next save replaces it.
+        static void KeepDamaged(string path)
+        {
+            try
+            {
+                string name = Path.GetFileNameWithoutExtension(path) + "-damaged-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json";
+                File.Copy(path, Path.Combine(Folder, name), true);
+            }
+            catch { }
+        }
+
+        // ── daily backups: backups\auto-yyyy-MM-dd.studynotes, one per day the app is used ──
+
+        public const int KeepDays = 14;
+        static string backedUpOn;
+        static string BackupFolder { get { return Path.Combine(Folder, "backups"); } }
+
+        /// The daily backups, newest first.
+        public static List<KeyValuePair<DateTime, string>> DailyBackups()
+        {
+            var list = new List<KeyValuePair<DateTime, string>>();
+            try
+            {
+                if (!Directory.Exists(BackupFolder)) return list;
+                foreach (var f in Directory.GetFiles(BackupFolder, "auto-*.studynotes"))
+                {
+                    DateTime day;
+                    string s = Path.GetFileNameWithoutExtension(f).Substring(5);
+                    if (DateTime.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day))
+                        list.Add(new KeyValuePair<DateTime, string>(day, f));
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return list.OrderByDescending(x => x.Key).ToList();
+        }
+
+        /// Copies data.json the first time it's called on a new day, and drops the oldest copies.
+        /// Each copy is the notes as they were at the start of that day.
+        public static void DailyBackup()
+        {
+            string today = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            if (backedUpOn == today) return;
+            backedUpOn = today;
+            try
+            {
+                string path = Path.Combine(BackupFolder, "auto-" + today + ".studynotes");
+                if (!File.Exists(FilePath) || File.Exists(path)) return;
+                Directory.CreateDirectory(BackupFolder);
+                File.Copy(FilePath, path + ".tmp", true);
+                File.Move(path + ".tmp", path);
+                foreach (var old in DailyBackups().Skip(KeepDays)) File.Delete(old.Value);
+            }
+            catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
         }
 
         /// Writes a backup file (the same format as data.json).

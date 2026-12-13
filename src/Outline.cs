@@ -37,7 +37,8 @@ namespace StudyNotes
 
         void InitOutline()
         {
-            headingTimer.Tick += (s, e) => { headingTimer.Stop(); if (foldsPending) RestoreFolds(); else ScanHeadings(); };
+            headingTimer.Tick += (s, e) => { headingTimer.Stop(); if (foldsPending) RestoreFolds(); else ScanHeadings(); FitTables(editor); RefreshFind(); };
+            fitTimer.Tick += (s, e) => FitAllTables();
             outline = new OutlinePanel { Dock = DockStyle.Right, Visible = false };
             outline.Jump += JumpToHeading;
             outline.FoldToggle += i => ToggleFold(i);
@@ -171,6 +172,7 @@ namespace StudyNotes
             {
                 // undo can't be allowed to bring back text that is also kept as folded
                 if (changed) editor.ClearUndo();
+                if (changed && !fold) FitTables(editor); // it may have been folded at another width
                 editor.Freeze(false);
                 loading = was;
                 rawCache = null;
@@ -296,7 +298,9 @@ namespace StudyNotes
         }
 
         /// The note as saved: the editor's RTF with every folded section put back under its heading.
-        string FullRtf(out string plain)
+        string FullRtf(out string plain) { return editor.WithOwnTableWidths(UnfoldedRtf(out plain)); }
+
+        string UnfoldedRtf(out string plain)
         {
             string rtf = editor.Rtf;
             if (editor.Folds.Count == 0) { plain = editor.Text; return rtf; }
@@ -424,6 +428,7 @@ namespace StudyNotes
                     TextRenderer.DrawText(g, "…", Theme.PaintFont(9f, FontStyle.Bold), pill, Theme.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
             }
+            PaintFind(g);
             PaintSpelling(g);
         }
 

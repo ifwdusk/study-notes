@@ -65,6 +65,8 @@ namespace StudyNotes
         public MainForm()
         {
             data = Storage.Load();
+            if (Storage.LoadProblem != null) Storage.Save(data);    // the unreadable file was put aside
+            Storage.DailyBackup();
             Cards.ReverseAll = data.Settings.ReverseCards;
             Theme.Load(data.Settings);
             BuildListFonts();
@@ -96,7 +98,7 @@ namespace StudyNotes
             secondsLeft = data.Settings.FocusMinutes * 60;
 
             Load += (s, e) => OnFirstLoad();
-            Shown += (s, e) => CheckForUpdates(true);
+            Shown += (s, e) => { TellLoadProblem(); CheckForUpdates(true); };
             FormClosing += (s, e) =>
             {
                 if (Pages.DeferClose(this, e.CloseReason)) { e.Cancel = true; return; }
@@ -131,6 +133,7 @@ namespace StudyNotes
             {
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
+                quickItem = Item("Quick open...", Keys.Control | Keys.P, QuickOpen),
                 TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
                 BuildImportMenu(),
@@ -140,6 +143,7 @@ namespace StudyNotes
                 Item("Trash...", Keys.None, OpenTrash, null, false, typeof(TrashForm)),
                 Item("Back up to a file...", Keys.None, BackUp),
                 Item("Restore from a backup...", Keys.None, Restore),
+                BuildDailyMenu(),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
                 new ToolStripSeparator(),
                 Item("Exit", Keys.Alt | Keys.F4, Close),
@@ -227,7 +231,11 @@ namespace StudyNotes
                 themeMenu,
                 darkItem,
                 new ToolStripSeparator(),
-                Item("Search notes", Keys.Control | Keys.F, () => { searchBox.Focus(); searchBox.SelectAll(); }),
+                Item("Find in this note", Keys.Control | Keys.F, () => OpenFind(false)),
+                Item("Find and replace", Keys.Control | Keys.Shift | Keys.G, () => OpenFind(true)),
+                Item("Find next", Keys.F3, () => FindStep(1)),
+                Item("Find previous", Keys.Shift | Keys.F3, () => FindStep(-1)),
+                Item("Search all notes", Keys.Control | Keys.Alt | Keys.F, () => SearchAllNotes(null)),
             });
             var help = new ToolStripMenuItem("&Help");
             help.DropDownItems.AddRange(new ToolStripItem[]
@@ -235,7 +243,7 @@ namespace StudyNotes
                 Item("Keyboard shortcuts", Keys.F1, () => ShowInfo("Keyboard shortcuts", ShortcutsText), null, false, typeof(InfoDialog)),
                 Item("How flashcards work", Keys.None, () => ShowInfo("How flashcards work", FlashcardHelp)),
                 Item("Check for updates", Keys.None, () => CheckForUpdates(false)),
-                Item("About", Keys.None, () => ShowInfo("About " + AppName, AppName + " " + Updater.VersionText(Updater.CurrentVersion) + "\n\nA simple note-taking and study app.\n\nYour notes are saved automatically to:\n" + Storage.Folder + "\n\nA backup copy (data.backup.json) is kept in the same folder.")),
+                Item("About", Keys.None, () => ShowInfo("About " + AppName, AppName + " " + Updater.VersionText(Updater.CurrentVersion) + "\n\nA simple note-taking and study app.\n\nYour notes are saved automatically to:\n" + Storage.Folder + "\n\nA copy from the start of each of the last " + Storage.KeepDays + " days is kept too (File > Daily backups).")),
             });
             view.DropDownOpening += (o, a) => RefreshChecks();
             menu.Items.AddRange(new ToolStripItem[] { file, format, study, view, help });
@@ -367,7 +375,7 @@ namespace StudyNotes
             tagBox.Items.Add("All tags");
             tagBox.SelectedIndex = 0;
             tagBox.SelectedIndexChanged += (s, e) => { if (!loading) { SaveCurrent(); RefreshNotes(); } };
-            searchBox = new ToolStripTextBox { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Width = 220, ToolTipText = "Search all notes (Ctrl+F)" };
+            searchBox = new ToolStripTextBox { Alignment = ToolStripItemAlignment.Right, AutoSize = false, Width = 220, ToolTipText = "Search all notes (Ctrl+Alt+F)" };
             searchBox.TextChanged += (s, e) => { SaveCurrent(); RefreshNotes(); };
             searchBox.TextBox.ContextMenuStrip = TextMenu.Shared;
             searchBox.KeyDown += (s, e) =>
@@ -1037,6 +1045,7 @@ namespace StudyNotes
             if (!has) emptyHint.Text = SplitOpen && Active == paneB ? SplitHint : EmptyText();
             editor.Folds.Clear();
             editor.FoldNames.Clear();
+            editor.ForgetTables();
             if (has)
             {
                 titleBox.Text = n.Title;
@@ -1064,7 +1073,9 @@ namespace StudyNotes
             loading = false;
             rawCache = null;
             CloseSlash();
+            FitTables(editor);
             if (has) RestoreFolds(); else ScanHeadings();
+            FindFollowsNote();
         }
 
         void MarkDirty()
@@ -1245,12 +1256,52 @@ namespace StudyNotes
         void Restore()
         {
             SaveCurrent();
-            string path;
             using (var d = new OpenFileDialog { Title = "Restore from a backup", Filter = "Study Notes backup (*.studynotes;*.json)|*.studynotes;*.json|All files (*.*)|*.*" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                path = d.FileName;
+                RestoreFrom(d.FileName);
             }
+        }
+
+        ToolStripMenuItem quickItem, dailyMenu;
+
+        /// File > Daily backups: one entry per day, newest first.
+        ToolStripMenuItem BuildDailyMenu()
+        {
+            dailyMenu = new ToolStripMenuItem("Daily backups");
+            Action fill = () =>
+            {
+                dailyMenu.DropDownItems.Clear();
+                var days = Storage.DailyBackups();
+                foreach (var b in days)
+                {
+                    string path = b.Value;
+                    int ago = (DateTime.Today - b.Key).Days;
+                    dailyMenu.DropDownItems.Add(Item((ago == 0 ? "Start of today" : ago == 1 ? "Start of yesterday" : "Start of " + b.Key.ToString("dddd d MMMM")) + "...",
+                        Keys.None, () => { SaveCurrent(); RestoreFrom(path); }));
+                }
+                if (days.Count == 0) dailyMenu.DropDownItems.Add(new ToolStripMenuItem("The first one is made tomorrow") { Enabled = false });
+                foreach (ToolStripItem it in dailyMenu.DropDownItems) it.ForeColor = Theme.Text;
+            };
+            fill();     // it needs an item to be shown as a submenu
+            dailyMenu.DropDownOpening += (s, e) => fill();
+            return dailyMenu;
+        }
+
+        /// At startup: says so when the notes had to come from a backup.
+        void TellLoadProblem()
+        {
+            string from = Storage.LoadProblem;
+            if (from == null) return;
+            Storage.LoadProblem = null;
+            Msg.Show(this, (from.Length > 0
+                ? "Your notes file was damaged, so Study Notes opened " + from + " instead. Anything you changed after that may be missing."
+                : "Your notes file is damaged and no backup of it could be read, so Study Notes started empty.") +
+                "\n\nThe damaged file was kept in the data folder (File > Open data folder).", "Notes recovered", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        void RestoreFrom(string path)
+        {
             AppData b;
             try { b = Storage.LoadFrom(path); }
             catch (Exception)
@@ -1284,6 +1335,8 @@ namespace StudyNotes
             data.Cards = b.Cards;
             data.Log = b.Log;
             data.PlanDone = b.PlanDone;
+            data.Mistakes = b.Mistakes;
+            data.HomeNote = b.HomeNote;
             data.Trash = b.Trash;
             if (b.Dictionary != null && b.Dictionary.Count > 0) data.Dictionary = data.Dictionary.Union(b.Dictionary, StringComparer.OrdinalIgnoreCase).ToList();
             CloseSplit();
@@ -1942,6 +1995,7 @@ namespace StudyNotes
         void EditorKeyDown(object sender, KeyEventArgs e)
         {
             if (SlashKey(e)) return;
+            if (e.KeyCode == Keys.Escape && FindOpen) { e.Handled = e.SuppressKeyPress = true; CloseFind(true); return; }
             UnfoldBeforeEdit(e);
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
             if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
@@ -2392,6 +2446,7 @@ namespace StudyNotes
 
         void TimerTick()
         {
+            Storage.DailyBackup();      // the app was left open past midnight
             if (timerRunning)
             {
                 secondsLeft--;
@@ -2576,7 +2631,10 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 @"NOTES
   Ctrl+N              New note
   Ctrl+Shift+N        New subject
-  Ctrl+F              Search all notes (Esc clears)
+  Ctrl+P              Quick open: go to any note or run any command
+  Ctrl+F              Find in this note (Enter or F3 = next, Shift = previous)
+  Ctrl+Shift+G        Find and replace in this note
+  Ctrl+Alt+F          Search all notes (Esc clears)
   Alt+Home            Home
   F2                  Rename the selected note, topic or subject
   Delete              Delete the selected note, topic or subject (asks first)

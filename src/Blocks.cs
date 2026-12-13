@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace StudyNotes
 {
@@ -161,19 +160,6 @@ namespace StudyNotes
             return sb.ToString();
         }
 
-        /// One empty row matching a table row's cell edges (twips), for "Add row".
-        public static string EmptyRow(IList<int> edges)
-        {
-            var sb = new StringBuilder(Header(0));
-            sb.Append("\\trowd\\trgaph108\\trleft0");
-            foreach (int x in edges)
-                sb.Append(Border("t", 2, 10)).Append(Border("l", 2, 10)).Append(Border("b", 2, 10)).Append(Border("r", 2, 10)).Append("\\cellx").Append(x);
-            sb.Append("\\pard\\intbl ");
-            for (int i = 0; i < edges.Count; i++) sb.Append("\\cell ");
-            sb.Append("\\row }");
-            return sb.ToString();
-        }
-
         /// A callout box: the kind's name in its colour, then the body.
         public static string Callout(int kind, string body, int width)
         {
@@ -183,19 +169,6 @@ namespace StudyNotes
             sb.Append("\\cellx").Append(width);
             sb.Append("\\pard\\intbl\\sb60\\sa60{\\b\\cf4 ").Append(Esc(CalloutNames[kind])).Append("}\\line ").Append(Esc(body ?? "")).Append("\\cell\\row \\pard\\par}");
             return sb.ToString();
-        }
-
-        /// The cell edges (\cellx, in twips) of the first row in a piece of RTF.
-        public static List<int> CellEdges(string rtf)
-        {
-            var list = new List<int>();
-            if (rtf == null) return list;
-            int start = rtf.IndexOf("\\trowd", StringComparison.Ordinal);
-            if (start < 0) return list;
-            int end = rtf.IndexOf("\\row", start + 6, StringComparison.Ordinal);
-            string row = end < 0 ? rtf.Substring(start) : rtf.Substring(start, end - start);
-            foreach (Match m in Regex.Matches(row, @"\\cellx(-?\d+)")) list.Add(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
-            return list;
         }
     }
 }

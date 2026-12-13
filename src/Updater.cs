@@ -35,7 +35,8 @@ namespace StudyNotes
             }
         }
 
-        /// Beta copies only ever update to newer betas; stable copies only to newer stable releases.
+        /// Stable copies update only to newer stable releases. Beta copies update to whatever is newest:
+        /// the next beta, or the stable release once it's out (which then stays on stable).
         public static bool IsBetaBuild { get { return CurrentVersion.IsBeta; } }
 
         public static string VersionText(AppVersion v) { return v == null ? "?" : v.ToString(); }
@@ -86,8 +87,17 @@ namespace StudyNotes
             return wc;
         }
 
-        /// The newest beta (a GitHub pre-release with a "-beta.N" tag), or null if there is none.
-        public static Task<Release> GetLatestBetaAsync()
+        /// The newest release for a beta copy, or null if there is none: a beta is a GitHub pre-release
+        /// with a "-beta.N" tag, and a stable release counts as newer than its own betas.
+        public static Release NewestForBeta(IEnumerable<Release> all)
+        {
+            return (all ?? new List<Release>())
+                .Where(r => !r.Draft && r.Version != null && r.Prerelease == r.Version.IsBeta)
+                .OrderByDescending(r => r.Version)
+                .FirstOrDefault();
+        }
+
+        public static Task<Release> GetLatestForBetaAsync()
         {
             return Task.Run(() =>
             {
@@ -98,10 +108,7 @@ namespace StudyNotes
                     List<Release> all;
                     using (var ms = new MemoryStream(bytes))
                         all = (List<Release>)new DataContractJsonSerializer(typeof(List<Release>)).ReadObject(ms);
-                    return (all ?? new List<Release>())
-                        .Where(r => !r.Draft && r.Prerelease && r.Version != null && r.Version.IsBeta)
-                        .OrderByDescending(r => r.Version)
-                        .FirstOrDefault();
+                    return NewestForBeta(all);
                 }
             });
         }
@@ -126,7 +133,7 @@ namespace StudyNotes
         {
             Release rel;
             bool beta = IsBetaBuild;
-            try { rel = beta ? await GetLatestBetaAsync() : await GetLatestAsync(); }
+            try { rel = beta ? await GetLatestForBetaAsync() : await GetLatestAsync(); }
             catch (Exception ex)
             {
                 if (!quiet)
@@ -143,12 +150,12 @@ namespace StudyNotes
             if (host.Owner.IsDisposed) return;
 
             var latest = rel == null ? null : rel.Version;
-            bool rightChannel = rel != null && !rel.Draft && (beta ? rel.Prerelease && latest != null && latest.IsBeta : !rel.Prerelease);
+            bool rightChannel = rel != null && !rel.Draft && (beta || !rel.Prerelease);
             bool newer = rightChannel && latest != null && latest > CurrentVersion;
             if (!newer)
             {
                 if (!quiet)
-                    Msg.Show(host.Owner, "You have the latest " + (beta ? "beta" : "version") + " (" + VersionText(CurrentVersion) + ").",
+                    Msg.Show(host.Owner, "You have the latest version (" + VersionText(CurrentVersion) + ").",
                         "Check for updates", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -280,7 +287,8 @@ namespace StudyNotes
             var head = new Label
             {
                 Dock = DockStyle.Top, AutoSize = false, Height = 64, Padding = new Padding(16, 14, 16, 0),
-                Text = "Study Notes " + ver + " is available. You have " + Updater.VersionText(Updater.CurrentVersion) + ".",
+                Text = "Study Notes " + ver + " is available. You have " + Updater.VersionText(Updater.CurrentVersion) + "." +
+                    (Updater.IsBetaBuild && !rel.Version.IsBeta ? " This is the finished version, so you'll get stable updates from now on." : ""),
                 Font = Theme.UiFont(12f, FontStyle.Bold)
             };
             string notes = string.IsNullOrWhiteSpace(rel.Body) ? "No release notes were provided." : CleanMarkdown(rel.Body);

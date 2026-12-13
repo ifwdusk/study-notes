@@ -146,6 +146,7 @@ namespace StudyNotes
             }
             ScanHeadings();
             MarkPanes();
+            FindFollowsNote();
         }
 
         void MarkPanes()
@@ -261,17 +262,28 @@ namespace StudyNotes
             else LayoutPane(paneA, avail);
         }
 
+        int MaxColumn(int width)
+        {
+            string w = data.Settings.ReadingWidth ?? "comfortable";
+            return w == "full" ? width : (int)((w == "narrow" ? 640 : 820) * Theme.Scale(this));
+        }
+
+        /// How wide the text would be with one note open in this much room.
+        int TextColumn(int width)
+        {
+            return width - 2 * Math.Max((int)(44 * Theme.Scale(this)), (width - MaxColumn(width)) / 2);
+        }
+
         void LayoutPane(Pane p, int width)
         {
             float k = Theme.Scale(this);
-            string w = data.Settings.ReadingWidth ?? "comfortable";
             int min = (int)((SplitOpen ? 28 : 44) * k);
-            int max = w == "full" ? width : (int)((w == "narrow" ? 640 : 820) * k);
-            int side = Math.Max(min, (width - max) / 2);
+            int side = Math.Max(min, (width - MaxColumn(width)) / 2);
             p.Editor.Side = side;
             p.Head.Padding = new Padding(side, 0, side + (p.Close != null && SplitOpen ? (int)(24 * k) : 0), 0);
             p.Head.Height = p.Title.PreferredHeight + p.Meta.Height + p.Gap.Height;
             SetEditorRect(p.Editor);
+            if (p.Editor == editor) LayoutFind();
         }
 
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
@@ -291,6 +303,7 @@ namespace StudyNotes
             ed.TextRight = right;
             var rc = new RECT { Left = left, Top = 0, Right = right, Bottom = ed.ClientSize.Height };
             SendMessage(ed.Handle, 0xB3 /* EM_SETRECT */, IntPtr.Zero, ref rc);
+            ScheduleFit();
         }
     }
 }

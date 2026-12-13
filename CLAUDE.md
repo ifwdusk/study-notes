@@ -36,6 +36,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | MainForm.cs | Main window, toolbar, menus, LoadNote/SaveCurrent; hosts the sidebar and Home (partial class, with the next files) |
 | Editor.cs | `NoteEditor` (RichEdit 5): `Raw`, overlay painting, `MarginDown`, TOM helpers (SizeAt, SetHidden), `Folds` |
 | EditorMenu.cs | Editor right-click menu, inserting tables/callouts/dates/dividers, table rows, maths typing, equations |
+| TableFit.cs | `NoteEditor` part: fits wide tables to the text column, adds table rows, one-step undo (`BeginStep`), `ReplaceRange` |
+| Find.cs | Find and replace in the open note (`FindBar`, Ctrl+F), `FlatIcon` |
+| QuickOpen.cs | Quick open (Ctrl+P): `QuickOpenForm`, matching in `QuickItem.Score` |
 | Blocks.cs | RTF builders and colours for tables, callout boxes and dividers |
 | Slash.cs | The "/" quick insert menu (`SlashPopup`, never activated) |
 | Outline.cs | Heading scan, folding, `OutlinePanel`, word count and reading time |
@@ -164,6 +167,17 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   colours by one step of blue and is cached; build RTF with `Theme.BlockDisplay(c)`. RichEdit ignores the
   text colour in a very dark shaded cell (below about grey 55) and draws all its text in the inverse of the
   cell colour, so dark-theme box and header colours are lightened until `LightEnoughCell`.
+- **Table widths (1.8)**: `FitTables` shows a table wider than the text column narrower (EM_SETTABLEPARMS, at most 63 cells,
+  undo suspended through TOM) and remembers the note's own widths in `natural`; `WithOwnTableWidths` puts them back in
+  `FullRtf`. Never save `editor.Rtf` without it. New tables get the full width (`TextWidthTwips`), then are fitted.
+  Add rows with `AddRowLike` (EM_INSERTTABLE): inserting row RTF in mid-table nests it in the next row's first cell.
+- `NoteEditor` overrides GetPositionFromCharIndex/GetCharIndexFromPosition because RichTextBox clamps both to `Text.Length`,
+  which leaves out table markers (wrong positions near the end of notes with tables).
+- **Find/replace (1.8)**: Ctrl+F = this note, Ctrl+Shift+G = replace, Ctrl+Alt+F = all notes. `ReplaceHits` copies card review
+  history to the changed cards (`CardEdit.KeepHistory`, keeps the old entries for Undo) and updates `Note.Comments`.
+- **Daily backups (1.8)**: `Storage.DailyBackup` copies data.json to `backups\auto-yyyy-MM-dd.studynotes` at the first start of
+  a day (and past midnight), keeping 14. `Storage.Load` tries data.json, data.backup.json, then those; unreadable files are
+  kept as `*-damaged-*.json` and `LoadProblem` makes MainForm say so.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -215,8 +229,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Tags are `v1.2` for stable and `v1.2-beta.1` for a beta. Betas are GitHub **pre-releases**.
 - Update channels:
   - Stable builds check `/releases/latest`, which never returns pre-releases.
-  - Beta builds list releases and take the highest beta pre-release.
-  - Betas never move to stable on their own.
+  - Beta builds take the newest of all releases (`Updater.NewestForBeta`); a stable release beats its own betas, so a beta
+    moves to stable once it's out. Betas up to 1.7 beta 2 only see betas: they get there through a 1.8 beta.
 - Asset names: stable is StudyNotes.exe and StudyNotes-1.2.zip; beta is StudyNotes-1.2-BETA-1.exe
   and StudyNotes-1.2-BETA-1.zip. The updater takes the first .exe asset of any name and installs
   it under the running exe's own file name, so keep exactly one .exe per release.
@@ -245,9 +259,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   reverse cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards.
 - Latest beta: none newer than stable (last was v1.7-beta.2). The README beta link says "No beta right now".
 - Program.cs currently says 1.7.0.
-- Next: wait for the owner's feedback. Nothing in 1.7 was clicked by hand before release: it was tested off-screen
+- **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1, built but not released: beta-to-stable updates, tables
+  that fit split view, find and replace, quick open, daily backups, plus fixes (adding a row mid-table, positions near the
+  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2, not started: links
+  between notes (`[[`, with backlinks) and picture cards (hide labels on a diagram). Later ideas: read aloud, grade tracker.
+- Nothing in 1.7 was clicked by hand before release: it was tested off-screen
   (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
-  modal loops). Known limitation: fixed-width tables overflow the narrower split-view pane.
+  modal loops).
 
 ## Roadmap (agreed Dec 2026, revised the same day)
 - 1.3: beta 1 pictures in notes and checklists; beta 2 imports (Quizlet, Anki plain text, Word/Google
