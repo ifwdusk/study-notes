@@ -257,13 +257,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   callout boxes, folding headings (with a warning), # / ## / ### headings, outline, word count, templates, version history,
   Trash, pin/favourites, split view, spell check, equations. Study: card browser, suspend/bury, leeches, typed answers,
   reverse cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards.
-- Latest beta: none newer than stable (last was v1.7-beta.2). The README beta link says "No beta right now".
-- Program.cs currently says 1.7.0.
-- **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1, built but not released: beta-to-stable updates, tables
+- Latest beta: **v1.8-beta.1** (Dec 2026). The README beta link points at it.
+- Program.cs currently says 1.8.0-beta.1.
+- **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1 (released): beta-to-stable updates, tables
   that fit split view, find and replace, quick open, daily backups, plus fixes (adding a row mid-table, positions near the
   end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2, not started: links
   between notes (`[[`, with backlinks) and picture cards (hide labels on a diagram). Later ideas: read aloud, grade tracker.
-- Nothing in 1.7 was clicked by hand before release: it was tested off-screen
+- Next: the owner's feedback on 1.8 beta 1, then beta 2. Nothing in 1.7 or 1.8 beta 1 was clicked by hand before release: it was tested off-screen
   (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
   modal loops).
 
