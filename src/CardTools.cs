@@ -109,6 +109,12 @@ namespace StudyNotes
         /// cancelled or the line couldn't be changed). With leech, the card starts over as new.
         public static Card Edit(IWin32Window owner, AppData data, Card c, bool leech, Action<Note> changed)
         {
+            if (c.IsPicture)
+            {
+                Msg.Show(owner, "Picture cards are changed on their picture: open the note \"" + c.Note.Title + "\", right-click the picture and choose Picture cards.", "Edit card");
+                if (leech) { var st = Cards.State(data, c, true); st.Lapses = 0; }
+                return null;
+            }
             string newLine;
             using (var d = new CardEditDialog(c, leech, data))
             {
@@ -253,7 +259,7 @@ namespace StudyNotes
         readonly Button editBtn, suspendBtn, buryBtn, resetBtn, openBtn;
         ContextMenuStrip menu;
         readonly Timer searchDelay = new Timer { Interval = 250 };
-        static readonly string[] Filters = { "All cards", "Due today", "New", "Suspended", "Buried", "Leeches", "Mastered", "Explain cards", "Backwards cards" };
+        static readonly string[] Filters = { "All cards", "Due today", "New", "Suspended", "Buried", "Leeches", "Mastered", "Explain cards", "Backwards cards", "Picture cards" };
 
         /// Notes whose text was changed here (a card edited): the main window reloads them.
         public readonly HashSet<Note> ChangedNotes = new HashSet<Note>();
@@ -433,6 +439,7 @@ namespace StudyNotes
                 case 6: return Cards.IsMastered(data, c);
                 case 7: return c.IsExplain;
                 case 8: return c.IsReverse;
+                case 9: return c.IsPicture;
                 default: return true;
             }
         }
@@ -470,7 +477,7 @@ namespace StudyNotes
                 object dueValue = st != null && st.Reps + st.Lapses + st.Interval > 0 && DateTime.TryParse(st.Due, out dueDate) ? (object)dueDate : null;
                 var t = c.Subject.TopicOf(c.Note);
                 var r = new DataGridViewRow();
-                r.CreateCells(grid, OneLine(c.IsExplain ? "Explain: " + c.Front : c.Front), OneLine(c.Back), c.Subject.Name + (t != null ? " › " + t.Name : ""),
+                r.CreateCells(grid, OneLine(c.IsExplain ? "Explain: " + c.Front : c.Front), OneLine(c.IsPicture && c.Back.Length == 0 ? "(box " + (c.Pic.Masks.IndexOf(c.Mask) + 1) + ", no answer typed)" : c.Back), c.Subject.Name + (t != null ? " › " + t.Name : ""),
                     c.Note.Title, dueValue, st == null ? 0 : st.Interval, st == null ? 0 : st.Lapses, Status(c, st));
                 r.Tag = c;
                 r.Cells[0].ToolTipText = c.Front;

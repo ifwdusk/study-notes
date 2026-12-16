@@ -428,6 +428,7 @@ namespace StudyNotes
                     TextRenderer.DrawText(g, "…", Theme.PaintFont(9f, FontStyle.Bold), pill, Theme.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
             }
+            PaintLinks(g);
             PaintFind(g);
             PaintSpelling(g);
         }

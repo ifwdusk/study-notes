@@ -17,7 +17,7 @@ namespace StudyNotes
         {
             public Panel Host, Head, Gap, Bar;
             public TextBox Title;
-            public Label Meta, Empty, Close;
+            public Label Meta, Empty, Close, Links;
             public NoteEditor Editor;
             public Note Note;
         }
@@ -47,7 +47,12 @@ namespace StudyNotes
             };
             p.Title.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
             p.Title.Enter += (s, e) => Activate(p);
+            p.Title.Leave += (s, e) => { if (p.Title == titleBox) CommitRename(); };
             p.Meta = new Label { Dock = DockStyle.Top, Height = 30, Tag = "sub", TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(2, 0, 0, 4), AutoEllipsis = true };
+            p.Links = new Label { AutoSize = false, Tag = "accent", TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand, Visible = false };
+            p.Meta.Controls.Add(p.Links);
+            p.Meta.Resize += (s, e) => PlaceLinksLabel(p.Links);
+            p.Links.Click += (s, e) => { Activate(p); ShowBacklinks(p.Links); };
             p.Gap = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "input" };
 
             var ed = p.Editor = new NoteEditor
@@ -99,7 +104,7 @@ namespace StudyNotes
             ed.LostFocus += (s, e) => { if (ed == editor) CloseSlash(); };
             ed.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             ed.Resize += (s, e) => SetEditorRect(ed);
-            ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); };
+            ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); else if (p.Note != null) PaintLinks(g, ed, p.Note, LinkSpansOf(ed.Raw)); };
             ed.MarginDown += pt => { Activate(p); FoldClick(pt); };
 
             p.Empty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f), Text = "No note selected." };
@@ -119,6 +124,7 @@ namespace StudyNotes
             editor = p.Editor;
             titleBox = p.Title;
             metaLabel = p.Meta;
+            linksLabel = p.Links;
             headPanel = p.Head;
             editorGap = p.Gap;
             emptyHint = p.Empty;
@@ -129,11 +135,13 @@ namespace StudyNotes
         {
             if (p == null || p.Editor == editor || !SplitOpen) return;
             SaveCurrent();
+            CommitRename();
             CloseSlash();
             ClearCommentShade();
             Active.Note = curNote;
             Use(p);
             curNote = p.Note;
+            TrackTitle();
             dirty = false;
             rawCache = null;
             foldHover = -1;

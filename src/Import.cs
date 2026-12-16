@@ -417,6 +417,13 @@ namespace StudyNotes
         {
             return OcrWinRT.Read(img);
         }
+
+        /// Each piece of text in a picture with where it is (0..1 of the picture's width and height).
+        /// Words far apart on one line are separate pieces, like the labels of a diagram.
+        public static Task<List<KeyValuePair<string, RectangleF>>> ReadBoxesAsync(Image img)
+        {
+            return OcrWinRT.ReadBoxes(img);
+        }
     }
 
     // Kept apart from Ocr so the Windows Runtime types only load when text recognition is used.
@@ -430,6 +437,56 @@ namespace StudyNotes
         }
 
         public static async Task<string> Read(Image img)
+        {
+            var result = (await Recognize(img)).Item1;
+            // the recogniser reads "::" (a flashcard line) as ": :"
+            return string.Join("\n", result.Lines.Select(l => ColonsRx.Replace(l.Text, " :: ")));
+        }
+
+        public static async Task<List<KeyValuePair<string, RectangleF>>> ReadBoxes(Image img)
+        {
+            var r = await Recognize(img);
+            double w = r.Item2, h = r.Item3;
+            var list = new List<KeyValuePair<string, RectangleF>>();
+            foreach (var line in r.Item1.Lines)
+            {
+                var words = new List<KeyValuePair<string, double[]>>();
+                Action flush = () =>
+                {
+                    if (words.Count == 0) return;
+                    double x0 = words.Min(x => x.Value[0]), y0 = words.Min(x => x.Value[1]);
+                    double x1 = words.Max(x => x.Value[0] + x.Value[2]), y1 = words.Max(x => x.Value[1] + x.Value[3]);
+                    list.Add(new KeyValuePair<string, RectangleF>(string.Join(" ", words.Select(x => x.Key)),
+                        new RectangleF((float)(x0 / w), (float)(y0 / h), (float)((x1 - x0) / w), (float)((y1 - y0) / h))));
+                    words.Clear();
+                };
+                foreach (var word in line.Words)
+                {
+                    var b = BoxOf(word);
+                    if (words.Count > 0)
+                    {
+                        var a = words[words.Count - 1].Value;
+                        if (b[0] - (a[0] + a[2]) > 1.2 * Math.Max(a[3], b[3])) flush();
+                    }
+                    words.Add(new KeyValuePair<string, double[]>(word.Text, b));
+                }
+                flush();
+            }
+            return list;
+        }
+
+        // A word's BoundingRect is a Windows.Foundation.Rect, which this build can't name (it lives in
+        // System.Runtime.WindowsRuntime, see Wait below), so it's read through reflection: x, y, width, height.
+        static double[] BoxOf(object word)
+        {
+            object r = word.GetType().GetProperty("BoundingRect").GetValue(word, null);
+            var t = r.GetType();
+            Func<string, double> get = n => Convert.ToDouble(t.GetProperty(n).GetValue(r, null), System.Globalization.CultureInfo.InvariantCulture);
+            return new[] { get("X"), get("Y"), get("Width"), get("Height") };
+        }
+
+        /// Text recognition on a picture; also gives the size of the picture it read (scaled down if too big).
+        static async Task<Tuple<Windows.Media.Ocr.OcrResult, int, int>> Recognize(Image img)
         {
             var engine = Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages();
             if (engine == null) throw new InvalidOperationException(Check());
@@ -455,8 +512,7 @@ namespace StudyNotes
                 using (var soft = await Wait(decoder.GetSoftwareBitmapAsync()))
                 {
                     var result = await Wait(engine.RecognizeAsync(soft));
-                    // the recogniser reads "::" (a flashcard line) as ": :"
-                    return string.Join("\n", result.Lines.Select(l => ColonsRx.Replace(l.Text, " :: ")));
+                    return Tuple.Create(result, soft.PixelWidth, soft.PixelHeight);
                 }
             }
         }

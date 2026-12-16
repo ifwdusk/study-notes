@@ -134,6 +134,7 @@ namespace StudyNotes
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
                 quickItem = Item("Quick open...", Keys.Control | Keys.P, QuickOpen),
+                Item("Back to the last note", Keys.Alt | Keys.Left, LinkBack),
                 TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
                 BuildImportMenu(),
@@ -487,6 +488,7 @@ namespace StudyNotes
                 Item("Open in split view", Keys.None, () => OpenSplit(curNote)),
                 Item("Rename", Keys.None, () => { titleBox.Focus(); titleBox.SelectAll(); }, "F2"),
                 Item("Duplicate", Keys.None, DuplicateNote),
+                Item("Copy link to this note", Keys.None, CopyLinkToNote),
                 new ToolStripSeparator(),
                 pinTop,
                 pin,
@@ -645,6 +647,7 @@ namespace StudyNotes
         void OnClosingApp()
         {
             SaveCurrent();
+            CommitRename();
             data.Settings.Maximized = WindowState == FormWindowState.Maximized;
             if (WindowState == FormWindowState.Normal) { data.Settings.WinW = Width; data.Settings.WinH = Height; }
             data.Settings.LastNoteId = curNote == null ? null : curNote.Id;
@@ -980,6 +983,12 @@ namespace StudyNotes
                 Title = curNote.Title + " (copy)", Rtf = curNote.Rtf, PlainText = curNote.PlainText, TopicId = curNote.TopicId,
                 Comments = curNote.Comments == null ? null : curNote.Comments.Select(c => new NoteComment { Text = c.Text, Anchor = c.Anchor }).ToList(),
                 Equations = curNote.Equations == null ? null : curNote.Equations.ToList(),
+                // the copy's boxes are new cards
+                PictureCards = curNote.PictureCards == null ? null : curNote.PictureCards.Select(p => new PictureCardSet
+                {
+                    Pic = p.Pic, HideAll = p.HideAll, Missing = p.Missing,
+                    Masks = p.Masks == null ? null : p.Masks.Select(m => { var x = m.Copy(); x.Id = Guid.NewGuid().ToString("N"); return x; }).ToList(),
+                }).ToList(),
             };
             s.Notes.Add(copy);
             Storage.Save(data);
@@ -1035,6 +1044,7 @@ namespace StudyNotes
         void LoadNote(Note n)
         {
             if (ShownInOtherPane(n)) { Activate(Other); return; }
+            CommitRename();
             loading = true;
             ClearCommentShade();
             curNote = n;
@@ -1073,6 +1083,7 @@ namespace StudyNotes
             loading = false;
             rawCache = null;
             CloseSlash();
+            TrackTitle();
             FitTables(editor);
             if (has) RestoreFolds(); else ScanHeadings();
             FindFollowsNote();
@@ -1096,6 +1107,7 @@ namespace StudyNotes
             string rtf = FullRtf(out plain);
             curNote.PlainText = plain;
             curNote.Rtf = Theme.ToStoredRtf(rtf);
+            if (PicCards.CheckMissing(curNote)) Cards.Forget(curNote);
             curNote.Modified = DateTime.Now.ToString("s");
             data.Today().NotesEdited++;
             Storage.Save(data);
@@ -1129,6 +1141,7 @@ namespace StudyNotes
             if (cards > 0) parts.Add(cards + " flashcard" + (cards == 1 ? "" : "s"));
             if (tags.Count > 0) parts.Add(string.Join(" ", tags));
             metaLabel.Text = string.Join("   ·   ", parts);
+            UpdateBacklinks();
         }
 
         void NewSubject()
@@ -1839,6 +1852,7 @@ namespace StudyNotes
             if (e.Button != MouseButtons.Left || editor.SelectionLength > 0 || !CanFormat) return;
             int box = BoxAt(e.Location);
             if (box >= 0) ToggleCheck(box);
+            else LinkClick(e);
         }
 
         /// Enter in a checklist item starts a new item; Enter in an empty item ends the list.
@@ -1932,7 +1946,7 @@ namespace StudyNotes
 
         void EditorMouseMove(object sender, MouseEventArgs e)
         {
-            editor.HandCursor = CanFormat && BoxAt(e.Location) >= 0;
+            editor.HandCursor = CanFormat && (BoxAt(e.Location) >= 0 || LinkAt(e.Location) >= 0);
             if (curNote == null || curNote.Comments == null || curNote.Comments.Count == 0) { ClearCommentShade(); return; }
             string t = editor.Raw;
             if (t.Length == 0) { ClearCommentShade(); return; }
@@ -1968,7 +1982,9 @@ namespace StudyNotes
         }
 
         /// Screen rectangles covering characters a..b-1, one per visual line.
-        Rectangle[] RangeRects(int a, int b)
+        Rectangle[] RangeRects(int a, int b) { return RangeRects(editor, a, b); }
+
+        static Rectangle[] RangeRects(NoteEditor editor, int a, int b)
         {
             var list = new List<Rectangle>();
             if (b <= a) return list.ToArray();
@@ -2635,6 +2651,8 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
   Ctrl+F              Find in this note (Enter or F3 = next, Shift = previous)
   Ctrl+Shift+G        Find and replace in this note
   Ctrl+Alt+F          Search all notes (Esc clears)
+  [[                  Link to another note (click a link to open it)
+  Alt+Left            Back to the note you followed a link from
   Alt+Home            Home
   F2                  Rename the selected note, topic or subject
   Delete              Delete the selected note, topic or subject (asks first)
@@ -2689,6 +2707,9 @@ You can also hide words in double curly braces:
     World War II ended in {{1945}}.
 
 That makes a fill-in-the-blank card (""World War II ended in _____."") and the hidden part also gets covered in Self-test. Select some words and press Ctrl+Shift+B to wrap them.
+
+PICTURE CARDS
+Right-click a diagram in a note and choose Make picture cards. Drag a box over each label (or press Find labels to box them all), and type what's under each box if it isn't filled in. Each box becomes a card: Review covers it and asks what's there.
 
 REVIEWING (Ctrl+R)
 After you see the answer, rate how well you knew it:

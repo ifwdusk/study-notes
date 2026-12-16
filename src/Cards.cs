@@ -17,13 +17,17 @@ namespace StudyNotes
         public bool IsReverse;  // asks answer -> term (made from a term :: answer line)
         public bool TwoWay;     // the line was written "term ::: answer": always asked both ways
         public bool IsExplain;  // "Explain: question", answered by the text under it in the note
-        public string Line;     // the note line the card comes from, trimmed (for editing)
+        public string Line;     // the note line the card comes from, trimmed (for editing); null for picture cards
+        public PictureCardSet Pic;  // a picture card: the picture's boxes, and the one asked
+        public PictureMask Mask;
+        public bool IsPicture { get { return Pic != null; } }
         string key;
         public string Key
         {
             get
             {
                 if (key != null) return key;
+                if (IsPicture) return key = Subject.Id + "|pic|" + Mask.Id;
                 if (IsExplain) return key = Subject.Id + "|explain|" + Cards.Normalize(Front);
                 if (IsReverse) return key = Subject.Id + "|" + Cards.Normalize(Back) + "|rev";
                 return key = Subject.Id + "|" + Cards.Normalize(Front) + (IsCloze ? "|" + Cards.Normalize(Back) : "");
@@ -73,6 +77,9 @@ namespace StudyNotes
             return list;
         }
 
+        /// Parse the note's cards again next time (its picture cards changed).
+        public static void Forget(Note n) { parsed.Remove(n); }
+
         /// The cards in one note (backwards ones only when ReverseAll or the line asks for them).
         public static List<Card> Of(Subject s, Note n)
         {
@@ -110,8 +117,8 @@ namespace StudyNotes
                 if (i > 0 && i < line.Length - 2)
                 {
                     bool two = line.Length > i + 2 && line[i + 2] == ':';
-                    string f = StripCloze(line.Substring(0, i).Trim());
-                    string b = StripCloze(line.Substring(i + (two ? 3 : 2)).Trim());
+                    string f = StripLinks(StripCloze(line.Substring(0, i).Trim()));
+                    string b = StripLinks(StripCloze(line.Substring(i + (two ? 3 : 2)).Trim()));
                     if (f.Length > 0 && b.Length > 0)
                     {
                         var c = new Card { Front = f, Back = b, Subject = s, Note = n, TwoWay = two, Line = raw.Trim() };
@@ -134,7 +141,7 @@ namespace StudyNotes
                     }
                     var c = new Card
                     {
-                        Front = ex.Groups[2].Value.Trim(), Back = body.Count > 0 ? string.Join("\n", body) : "", Subject = s, Note = n,
+                        Front = StripLinks(ex.Groups[2].Value.Trim()), Back = body.Count > 0 ? StripLinks(string.Join("\n", body)) : "", Subject = s, Note = n,
                         IsExplain = true, Line = raw.Trim(),
                     };
                     if (c.Front.Length > 0 && seen.Add(c.Key)) list.Add(c);
@@ -145,12 +152,26 @@ namespace StudyNotes
                 {
                     // blank out this cloze, reveal the others
                     string front = StripCloze(line.Substring(0, m.Index) + "_____" + line.Substring(m.Index + m.Length));
-                    var c = new Card { Front = front, Back = m.Groups[1].Value.Trim(), Subject = s, Note = n, IsCloze = true, Line = raw.Trim() };
+                    var c = new Card { Front = StripLinks(front), Back = StripLinks(m.Groups[1].Value.Trim()), Subject = s, Note = n, IsCloze = true, Line = raw.Trim() };
                     if (c.Back.Length > 0 && seen.Add(c.Key)) list.Add(c);
                 }
             }
+            if (n.PictureCards != null)
+                foreach (var set in n.PictureCards)
+                {
+                    if (set.Missing || set.Masks == null) continue;
+                    foreach (var m in set.Masks)
+                    {
+                        if (string.IsNullOrEmpty(m.Id)) continue;
+                        var c = new Card { Front = "Picture: what's under the box?", Back = (m.Label ?? "").Trim(), Subject = s, Note = n, Pic = set, Mask = m };
+                        if (seen.Add(c.Key)) list.Add(c);
+                    }
+                }
             return list;
         }
+
+        /// Card text shows a link to a note as just the note's title.
+        public static string StripLinks(string s) { return s.IndexOf("[[", StringComparison.Ordinal) < 0 ? s : MainForm.LinkRx.Replace(s, "$1"); }
 
         public static string StripCloze(string s) { return s.IndexOf("{{", StringComparison.Ordinal) < 0 ? s : ClozeRx.Replace(s, "$1"); }
 

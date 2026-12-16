@@ -101,6 +101,9 @@ namespace StudyNotes
                 m.Items.Add(new ToolStripSeparator());
             }
 
+            AddLinkItems(m, idx);
+            AddPictureItems(m, idx);
+
             // tables
             int rs, re;
             if (TableRowAt(editor.SelectionStart, out rs, out re))
@@ -621,6 +624,7 @@ namespace StudyNotes
                 MathTyping();
             }
             else if (e.KeyChar == '/') SlashTyped();
+            else if (e.KeyChar == '[') LinkTyped();
         }
 
         /// Enter at the end of a heading starts a line of normal text instead of another heading.

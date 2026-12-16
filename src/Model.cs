@@ -25,6 +25,7 @@ namespace StudyNotes
         [DataMember] public bool PinTop;      // pinned to the top of its subject or topic (1.7)
         [DataMember] public List<string> Folded; // headings whose sections are folded, by their text; null = none (1.7)
         [DataMember] public List<string> Equations; // "picture key|latex" for each equation, so it can be edited (1.7)
+        [DataMember] public List<PictureCardSet> PictureCards; // boxes over a picture's labels, each a card; null = none (1.8)
 
         public IEnumerable<string> Tags()
         {

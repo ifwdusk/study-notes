@@ -70,7 +70,12 @@ double-click can edit them.
 - src/Editor.cs: the note editor control (raw text, overlay painting, margin clicks, TOM helpers)
 - src/EditorMenu.cs: the editor's right-click menu, inserting tables, callouts, dates and dividers, maths typing
 - src/Blocks.cs: RTF for tables, callout boxes and dividers, and their colours
-- src/Slash.cs: the "/" quick insert menu
+- src/TableFit.cs: fitting wide tables to the text column, adding table rows, one-step undo
+- src/Find.cs: find and replace in a note (Ctrl+F)
+- src/QuickOpen.cs: quick open (Ctrl+P)
+- src/Slash.cs: the "/" quick insert menu (also lists notes after "[[")
+- src/Links.cs: links between notes ([[Title]]), backlinks, renaming links
+- src/PictureCards.cs: picture cards (boxes over a diagram's labels): the editor page, the picture in Review, finding labels with text recognition
 - src/Outline.cs: headings, folding, the outline panel, word count
 - src/Spell.cs: spell check (Windows spell checker) and the own dictionary
 - src/MathRender.cs: draws simple LaTeX as a picture, and the equation dialog

@@ -182,6 +182,8 @@ namespace StudyNotes
         readonly TextField answerField, explainField;
         readonly TextBox answerBox, explainBox;
         readonly MistakeBar mistakeBar;
+        readonly PictureView picture;
+        readonly TableLayoutPanel cardTable;
         List<Card> queue = new List<Card>();
         Card current;
         bool revealed, answering;
@@ -229,11 +231,15 @@ namespace StudyNotes
             front = BigLabel(20f, true);
             back = BigLabel(17f);
             var sep = new Panel { Dock = DockStyle.Fill, Height = 1, Tag = "panel" };
-            var card = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(20, 6, 20, 6) };
+            var card = cardTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(20, 6, 20, 6) };
+            picture = new PictureView { Dock = DockStyle.Fill, Visible = false };
+            var frontCell = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            frontCell.Controls.Add(front);
+            frontCell.Controls.Add(picture);
             card.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             card.RowStyles.Add(new RowStyle(SizeType.Absolute, 2));
             card.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            card.Controls.Add(front, 0, 0);
+            card.Controls.Add(frontCell, 0, 0);
             card.Controls.Add(sep, 0, 1);
             card.Controls.Add(back, 0, 2);
 
@@ -395,12 +401,20 @@ namespace StudyNotes
         void ShowCard()
         {
             revealed = false;
-            answering = current.IsExplain || Data.Settings.ReviewTyped;
+            answering = current.IsExplain || Data.Settings.ReviewTyped && !(current.IsPicture && current.Back.Length == 0);
             front.Font = Theme.UiFont(current.IsExplain ? 17f : 20f, FontStyle.Bold);
             front.Text = current.IsExplain ? "Explain: " + current.Front : current.Front;
+            var img = current.IsPicture ? PicCards.ImageOf(current.Note, current.Pic.Pic) : null;
+            if (current.IsPicture && img == null) front.Text = "This picture isn't in the note \"" + current.Note.Title + "\" any more.";
+            picture.Visible = img != null;
+            front.Visible = img == null;
+            if (img != null) picture.ShowCard(img, current.Pic, current.Mask);
+            cardTable.RowStyles[0].Height = img != null ? 80 : 50;
+            cardTable.RowStyles[2].Height = img != null ? 20 : 50;
             back.Text = "";
             verdict.ForeColor = Theme.SubText;
-            verdict.Text = status ?? (current.IsExplain ? "Write the explanation in your own words, then compare it with your note." : "");
+            verdict.Text = status ?? (current.IsExplain ? "Write the explanation in your own words, then compare it with your note." :
+                img != null ? "What's under the box with the question mark?" : "");
             status = null;
             var tags = new List<string>();
             if (Cards.IsNew(Data, current)) tags.Add("NEW");
@@ -428,7 +442,9 @@ namespace StudyNotes
             revealed = true;
             suggested = 2;
             back.Font = Theme.UiFont(current.IsExplain ? 12f : 17f);
-            back.Text = current.IsExplain && current.Back.Length == 0 ? "(Nothing is written under this line in the note yet.)" : current.Back;
+            back.Text = current.IsExplain && current.Back.Length == 0 ? "(Nothing is written under this line in the note yet.)" :
+                current.IsPicture && current.Back.Length == 0 ? "(No answer typed for this box: check the picture.)" : current.Back;
+            if (current.IsPicture) picture.Revealed = true;
             if (answering && current.IsExplain) Compare();
             else if (answering)
             {
@@ -650,13 +666,13 @@ namespace StudyNotes
                 // the chosen cards are the questions; the rest of their subjects supply wrong options
                 var keys = new HashSet<string>(only.Select(c => c.Key));
                 var subjects = new HashSet<Subject>(only.Select(c => c.Subject));
-                pool = Cards.Extract(Data).Where(c => !c.IsExplain && subjects.Contains(c.Subject)).ToList();
+                pool = Cards.Extract(Data).Where(c => !c.IsExplain && !c.IsPicture && subjects.Contains(c.Subject)).ToList();
                 questions = pool.Where(c => keys.Contains(c.Key)).ToList();
                 Shuffle(questions);
             }
             else
             {
-                pool = PickedCards().Where(c => !c.IsExplain).ToList();
+                pool = PickedCards().Where(c => !c.IsExplain && !c.IsPicture).ToList();
                 questions = new List<Card>(pool);
                 if (MixSelected) questions = Interleave(questions); else Shuffle(questions);
             }

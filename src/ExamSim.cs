@@ -181,7 +181,7 @@ namespace StudyNotes
         List<Card> Candidates()
         {
             // explain cards need a written explanation: they stay in Review
-            return PickedCards().Where(c => !c.IsExplain).ToList();
+            return PickedCards().Where(c => !c.IsExplain && !c.IsPicture).ToList();
         }
 
         void UpdateAvailable()

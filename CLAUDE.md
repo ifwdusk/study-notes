@@ -40,7 +40,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Find.cs | Find and replace in the open note (`FindBar`, Ctrl+F), `FlatIcon` |
 | QuickOpen.cs | Quick open (Ctrl+P): `QuickOpenForm`, matching in `QuickItem.Score` |
 | Blocks.cs | RTF builders and colours for tables, callout boxes and dividers |
-| Slash.cs | The "/" quick insert menu (`SlashPopup`, never activated) |
+| Slash.cs | The "/" quick insert menu (`SlashPopup`, never activated); also the note list after `[[` (`linkMode`) |
+| Links.cs | Links between notes: `LinkRx`, `LinkTarget`, painting, click/Alt+Left (`linkBack`), backlinks label, `CommitRename`/`RenameLinks` |
+| PictureCards.cs | Picture cards: `PictureCardSet`/`PictureMask` (data), `PicCards` (blips in RTF, `ImageOf`, `CheckMissing`), `PictureView` (Review), `MaskCanvas` + `PictureCardForm` (editor page) |
 | Outline.cs | Heading scan, folding, `OutlinePanel`, word count and reading time |
 | Spell.cs | `Spelling` (Windows ISpellChecker COM), squiggles, own dictionary (`AppData.Dictionary`) |
 | MathRender.cs | Simple LaTeX to a picture (box layout), `EquationDialog` |
@@ -175,6 +177,19 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   which leaves out table markers (wrong positions near the end of notes with tables).
 - **Find/replace (1.8)**: Ctrl+F = this note, Ctrl+Shift+G = replace, Ctrl+Alt+F = all notes. `ReplaceHits` copies card review
   history to the changed cards (`CardEdit.KeepHistory`, keeps the old entries for Undo) and updates `Note.Comments`.
+- **Links (1.8 beta 2)**: a link is plain text `[[Title]]` (no RTF marks), drawn by `PaintLinks` (an overlay, both panes).
+  `LinkTarget` matches titles ignoring case and brackets, preferring the linking note's subject, then the newest. Typing `[[`
+  opens `SlashPopup` with `linkMode` (slashStart = first '['). A plain left click opens a link (`LinkClick` in EditorMouseUp);
+  a missing one offers to make the note. Renames: `TrackTitle` at load/activate, `CommitRename` on title Leave, LoadNote,
+  Activate and closing; `RewriteLinks` edits other notes' stored RTF through a hidden `NoteEditor` (`linkWorker`) with
+  History.BeforeSave, KeepHistory and comment updates, then reloads open panes after a BeginInvoke. Card text shows links as
+  just the title (`Cards.StripLinks`).
+- **Picture cards (1.8 beta 2)**: `Note.PictureCards` (sets of `PictureMask` boxes, 0..1 coordinates). A set finds its picture by
+  `MathRender.KeyOf` of the PNG/JPEG blip bytes (stable through RichEdit saves). Card key `subjectId|pic|maskId`, `Card.Line`
+  is null; editing goes through the picture's right-click menu (`CardEdit.Edit` refuses). Quiz and the exam skip them. `SaveCurrent`
+  runs `PicCards.CheckMissing` (sets whose picture was deleted make no cards). Changing sets must call `Cards.Forget(note)`
+  (the parse cache only watches the text). OCR word boxes come from `Ocr.ReadBoxesAsync`; `OcrWord.BoundingRect` is read by
+  reflection because `Windows.Foundation.Rect` lives in System.Runtime.WindowsRuntime, which the build can't reference.
 - **Daily backups (1.8)**: `Storage.DailyBackup` copies data.json to `backups\auto-yyyy-MM-dd.studynotes` at the first start of
   a day (and past midnight), keeping 14. `Storage.Load` tries data.json, data.backup.json, then those; unreadable files are
   kept as `*-damaged-*.json` and `LoadProblem` makes MainForm say so.
@@ -261,9 +276,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Program.cs currently says 1.8.0-beta.1.
 - **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1 (released): beta-to-stable updates, tables
   that fit split view, find and replace, quick open, daily backups, plus fixes (adding a row mid-table, positions near the
-  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2, not started: links
+  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2: links
   between notes (`[[`, with backlinks) and picture cards (hide labels on a diagram). Later ideas: read aloud, grade tracker.
-- Next: the owner's feedback on 1.8 beta 1, then beta 2. Nothing in 1.7 or 1.8 beta 1 was clicked by hand before release: it was tested off-screen
+- **Beta 2 built, not released** (Dec 2026): links between notes and picture cards, tested off-screen (scratch `linktest.ps1` +
+  `linkdrv.cs`, `pictest.ps1` + `picdrv.cs`). Next: ask the owner before publishing it.
+- Nothing in 1.7 or 1.8 beta 1 was clicked by hand before release: it was tested off-screen
   (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
   modal loops).
 

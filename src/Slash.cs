@@ -41,6 +41,7 @@ namespace StudyNotes
                 c("Date", DateTime.Today.ToString("d MMMM yyyy"), "", "today day", InsertDate),
                 c("Divider", "A line across the page", "", "line separator rule hr", InsertDivider),
                 c("Comment", "A small note under the line", "", "note remark", AddComment),
+                c("Link to a note", "Or type [[ and the note's name", "\uE71B", "link connect page wiki backlink note", InsertLinkFromMenu),
             };
             return slashAll;
         }
@@ -84,6 +85,11 @@ namespace StudyNotes
             var list = SlashCommands().Where(x => q.Length == 0 || x.Name.ToLowerInvariant().Contains(q) || x.Keywords.Contains(q))
                 .OrderBy(x => x.Name.ToLowerInvariant().StartsWith(q) ? 0 : 1).Cast<object>().ToList();
             if (list.Count == 0) { CloseSlash(); return; }
+            ShowSlashList(list);
+        }
+
+        void ShowSlashList(List<object> list)
+        {
             var pt = editor.GetPositionFromCharIndex(slashStart);
             int lineH = (int)(editor.Font.Height * editor.ZoomFactor);
             var screen = editor.PointToScreen(new Point(pt.X, pt.Y + lineH + 4));
@@ -95,6 +101,14 @@ namespace StudyNotes
             if (slashStart < 0 || slash == null || !slash.Visible) return;
             string t = EditorRaw;
             int p = editor.SelectionStart;
+            if (linkMode)
+            {
+                if (slashStart + 1 >= t.Length || t[slashStart] != '[' || t[slashStart + 1] != '[' || p < slashStart + 2) { CloseSlash(); return; }
+                string lq = t.Substring(slashStart + 2, p - slashStart - 2);
+                if (lq.Length > 60 || lq.IndexOfAny(new[] { '[', ']', '\n', '\u0007', '\uFFF9', '\uFFFB', '\uFFFC' }) >= 0) { CloseSlash(); return; }
+                FilterLinks(lq);
+                return;
+            }
             if (slashStart >= t.Length || t[slashStart] != '/' || p <= slashStart) { CloseSlash(); return; }
             string q = t.Substring(slashStart + 1, p - slashStart - 1);
             if (q.Length > 24 || q.Any(char.IsWhiteSpace)) { CloseSlash(); return; }
@@ -105,7 +119,7 @@ namespace StudyNotes
         {
             if (slashStart < 0 || slash == null || !slash.Visible) return;
             int p = editor.SelectionStart;
-            if (p <= slashStart || p > slashStart + 25) CloseSlash();
+            if (p < slashStart + (linkMode ? 2 : 1) || p > slashStart + (linkMode ? 62 : 25)) CloseSlash();
         }
 
         void CloseSlash()
@@ -116,6 +130,7 @@ namespace StudyNotes
                 if (slash.Visible) slash.Hide();
             }
             slashStart = -1;
+            linkMode = false;
         }
 
         /// Keys for the open menu. Returns true when the key was used.
