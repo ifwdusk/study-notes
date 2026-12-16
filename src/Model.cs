@@ -114,6 +114,8 @@ namespace StudyNotes
         [DataMember] public List<Note> Notes = new List<Note>();
         [DataMember] public List<Topic> Topics = new List<Topic>();   // folders for notes inside the subject; null before 1.6
         [DataMember] public bool Collapsed;       // its notes are hidden in the sidebar
+        [DataMember] public List<GradeItem> Grades; // marks for the grade tracker; null = none (1.8)
+        [DataMember] public double GradeGoal;       // the final grade aimed for, percent; 0 = none (1.8)
 
         public Topic TopicOf(Note n)
         {

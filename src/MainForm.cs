@@ -197,6 +197,7 @@ namespace StudyNotes
                 Item("Stats", Keys.Control | Keys.Shift | Keys.S, OpenStats, null, false, typeof(StatsForm)),
                 Item("Mistake journal", Keys.Control | Keys.Shift | Keys.J, OpenMistakes, null, false, typeof(MistakeForm)),
                 Item("Calendar and study plan", Keys.Control | Keys.Shift | Keys.D, OpenCalendar, null, false, typeof(CalendarForm)),
+                Item("Grades", Keys.Control | Keys.Shift | Keys.U, OpenGrades, null, false, typeof(GradesForm)),
             });
             var view = new ToolStripMenuItem("&View");
             darkItem = Item("Dark mode", Keys.Control | Keys.D, ToggleDark);
@@ -808,6 +809,8 @@ namespace StudyNotes
         /// Opens a note from anywhere: opens its subject and topic in the sidebar and selects it.
         void SelectNote(Note n)
         {
+            // already open in the other split pane: go there (clearing curNote first, as below, left that pane without its note)
+            if (n != null && ShownInOtherPane(n)) { Activate(Other); return; }
             curSubject = data.SubjectOf(n);
             curTopic = curSubject == null ? null : curSubject.TopicOf(n);
             bool changed = false;
@@ -1026,12 +1029,18 @@ namespace StudyNotes
                 case "calendar": Pages.Toggle(typeof(CalendarForm), OpenCalendar); break;
                 case "stats": Pages.Toggle(typeof(StatsForm), OpenStats); break;
                 case "journal": Pages.Toggle(typeof(MistakeForm), OpenMistakes); break;
+                case "grades": Pages.Toggle(typeof(GradesForm), OpenGrades); break;
                 case "focus": if (!timerRunning) ToggleTimer(); break;
                 default:
                     if (name.StartsWith("review:", StringComparison.Ordinal))
                     {
                         var s = data.Subjects.FirstOrDefault(x => x.Id == name.Substring(7));
                         OpenReview(s);
+                    }
+                    else if (name.StartsWith("grades:", StringComparison.Ordinal))
+                    {
+                        var s = data.Subjects.FirstOrDefault(x => x.Id == name.Substring(7));
+                        Pages.Toggle(typeof(GradesForm), () => OpenGrades(s));
                     }
                     break;
             }
@@ -2679,6 +2688,7 @@ STUDY
   Ctrl+Shift+D        Calendar: exams and study plan
   Ctrl+Shift+S        Stats
   Ctrl+Shift+J        Mistake journal
+  Ctrl+Shift+U        Grades: your marks and what you need for your goal
   F5 / Shift+F5       Start-pause / reset the Pomodoro timer
 
 IN REVIEW

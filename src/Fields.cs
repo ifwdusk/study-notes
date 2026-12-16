@@ -172,6 +172,8 @@ namespace StudyNotes
     {
         readonly TextBox box = new TextBox { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Left };
         decimal value, min, max = 100, step = 1;
+        /// Also takes numbers with a decimal point (17.5).
+        public bool AllowFraction;
         int hot = -1, pressed = -1;
         readonly Timer repeat = new Timer();
         public event EventHandler ValueChanged;
@@ -182,7 +184,12 @@ namespace StudyNotes
             TrackHover(box);
             box.GotFocus += (s, e) => Invalidate();
             box.LostFocus += (s, e) => { Commit(); Invalidate(); };
-            box.KeyPress += (s, e) => { if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar) && !(e.KeyChar == '-' && min < 0)) e.Handled = true; };
+            box.KeyPress += (s, e) =>
+            {
+                string point = CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+                bool fraction = AllowFraction && point.Length == 1 && e.KeyChar == point[0] && !box.Text.Contains(point);
+                if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar) && !(e.KeyChar == '-' && min < 0) && !fraction) e.Handled = true;
+            };
             box.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Up) { Step(1); e.Handled = e.SuppressKeyPress = true; }

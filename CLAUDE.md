@@ -62,6 +62,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | CardTools.cs | `CardEdit` (rewrites a card's line inside the note's RTF and moves its history), `CardEditDialog`, `CardBrowserForm` (Ctrl+Shift+A) |
 | StudyForms.cs | `StudyWindow` (subject/topic picker, `PickedCards`, `ChangedNotes`), `ReviewForm` (Review and Cram), `QuizForm` |
 | ExamSim.cs | `ExamSimForm`: timed practice exam (Ctrl+Shift+Q) and score report |
+| Grades.cs | Grade tracker: `GradeItem` (Subject.Grades), `Grades.Summarize`/`GoalText`, `GradeDialog`, `GradeChart`, `GradesForm` (Ctrl+Shift+U), `OpenGrades` |
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
 | Fields.cs | Themed inputs: `TextField` (rounded frame for a TextBox), `NumberBox`, `PickBox` (drop-down list), `DateBox` (month popup), all on `FieldBase` |
@@ -190,6 +191,12 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   runs `PicCards.CheckMissing` (sets whose picture was deleted make no cards). Changing sets must call `Cards.Forget(note)`
   (the parse cache only watches the text). OCR word boxes come from `Ocr.ReadBoxesAsync`; `OcrWord.BoundingRect` is read by
   reflection because `Windows.Foundation.Rect` lives in System.Runtime.WindowsRuntime, which the build can't reference.
+- **Grades (1.8)**: `Subject.Grades` (`GradeItem`: Score null = still to come, OutOf 0 = 100, Weight = % of the final grade,
+  ExamId = the Calendar exam it's the result of) and `Subject.GradeGoal` (0 = none). If any item in a subject has a weight,
+  only weighted items count and weights under 100 leave the rest as unlisted work still to come; otherwise marks add up as
+  points. Calendar exams without a linked mark show as suggestions (`Grades.Unlinked`). Home widget id `grades` (not default).
+  `NumberBox.AllowFraction` lets a NumberBox take a decimal point.
+- `SelectNote` of a note shown in the other split pane activates that pane (it used to clear the pane's note).
 - **Daily backups (1.8)**: `Storage.DailyBackup` copies data.json to `backups\auto-yyyy-MM-dd.studynotes` at the first start of
   a day (and past midnight), keeping 14. `Storage.Load` tries data.json, data.backup.json, then those; unreadable files are
   kept as `*-damaged-*.json` and `LoadProblem` makes MainForm say so.

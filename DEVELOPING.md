@@ -92,6 +92,7 @@ double-click can edit them.
 - src/ExamSim.cs: the timed practice exam and its score report
 - src/ExtraForms.cs: Self-test and Stats windows
 - src/Insights.cs: mastery, exam readiness and time-of-day figures
+- src/Grades.cs: the grade tracker (marks, goals, what's needed on the rest), its page, mark dialog and chart
 - src/Mistakes.cs: the mistake journal and the bar that asks why after a wrong answer
 - src/Calendar.cs: calendar window, exam dialog, study planner and .ics export
 - src/DateImport.cs: finding exam and homework dates in a syllabus or .ics file

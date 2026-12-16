@@ -308,7 +308,14 @@ namespace StudyNotes
         {
             grid.EndEdit();
             var keys = new HashSet<string>(Filtered().Select(m => m.CardKey));
-            var cards = Cards.Extract(data).Where(c => keys.Contains(c.Key)).ToList();
+            var found = Cards.Extract(data).Where(c => keys.Contains(c.Key)).ToList();
+            // a quiz can't ask explain or picture cards: those are practised in Review
+            var cards = found.Where(c => !c.IsExplain && !c.IsPicture).ToList();
+            if (cards.Count == 0 && found.Count > 0)
+            {
+                Msg.Show(this, "These are explain or picture cards, which a quiz can't ask. Review them instead (Ctrl+R), or pick Cram there to go over them now.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (cards.Count == 0)
             {
                 Msg.Show(this, "Those cards aren't in your notes any more, so there's nothing to practise.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);

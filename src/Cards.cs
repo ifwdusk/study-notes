@@ -160,10 +160,12 @@ namespace StudyNotes
                 foreach (var set in n.PictureCards)
                 {
                     if (set.Missing || set.Masks == null) continue;
-                    foreach (var m in set.Masks)
+                    for (int mi = 0; mi < set.Masks.Count; mi++)
                     {
+                        var m = set.Masks[mi];
                         if (string.IsNullOrEmpty(m.Id)) continue;
-                        var c = new Card { Front = "Picture: what's under the box?", Back = (m.Label ?? "").Trim(), Subject = s, Note = n, Pic = set, Mask = m };
+                        // the front names the picture, for the mistake journal and the card browser
+                        var c = new Card { Front = "Picture in “" + n.Title + "”, box " + (mi + 1), Back = (m.Label ?? "").Trim(), Subject = s, Note = n, Pic = set, Mask = m };
                         if (seen.Add(c.Key)) list.Add(c);
                     }
                 }

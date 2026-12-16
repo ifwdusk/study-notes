@@ -477,7 +477,7 @@ namespace StudyNotes
                 object dueValue = st != null && st.Reps + st.Lapses + st.Interval > 0 && DateTime.TryParse(st.Due, out dueDate) ? (object)dueDate : null;
                 var t = c.Subject.TopicOf(c.Note);
                 var r = new DataGridViewRow();
-                r.CreateCells(grid, OneLine(c.IsExplain ? "Explain: " + c.Front : c.Front), OneLine(c.IsPicture && c.Back.Length == 0 ? "(box " + (c.Pic.Masks.IndexOf(c.Mask) + 1) + ", no answer typed)" : c.Back), c.Subject.Name + (t != null ? " › " + t.Name : ""),
+                r.CreateCells(grid, OneLine(c.IsExplain ? "Explain: " + c.Front : c.Front), OneLine(c.IsPicture && c.Back.Length == 0 ? "(no answer typed)" : c.Back), c.Subject.Name + (t != null ? " › " + t.Name : ""),
                     c.Note.Title, dueValue, st == null ? 0 : st.Interval, st == null ? 0 : st.Lapses, Status(c, st));
                 r.Tag = c;
                 r.Cells[0].ToolTipText = c.Front;

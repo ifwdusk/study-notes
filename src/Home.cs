@@ -13,7 +13,7 @@ namespace StudyNotes
         AppData Data { get; }
         void OpenNote(Note n);
         void OpenSubject(Subject s);
-        /// newnote, newsubject, review, review:subjectId, quiz, calendar, stats, journal, focus
+        /// newnote, newsubject, review, review:subjectId, quiz, calendar, stats, journal, focus, grades, grades:subjectId
         void Command(string name);
         void SaveData();
     }
@@ -27,7 +27,7 @@ namespace StudyNotes
         {
             { "greeting", "Greeting" }, { "today", "Today" }, { "actions", "Quick actions" }, { "upcoming", "Coming up" },
             { "recent", "Recent notes" }, { "pinned", "Favourites" }, { "subjects", "Subjects" }, { "weak", "Needs work" },
-            { "week", "This week" }, { "mistakes", "Mistakes" }, { "scratch", "Scratchpad" },
+            { "week", "This week" }, { "mistakes", "Mistakes" }, { "scratch", "Scratchpad" }, { "grades", "Grades" },
         };
 
         readonly IHomeHost host;
@@ -304,6 +304,7 @@ namespace StudyNotes
                 case "weak": BuildWeak(c); break;
                 case "week": BuildWeek(c); break;
                 case "mistakes": BuildMistakes(c); break;
+                case "grades": BuildGrades(c); break;
                 case "scratch": BuildScratch(c); break;
                 case "settings": BuildSettings(c); break;
             }
@@ -460,6 +461,28 @@ namespace StudyNotes
             c.Line(total < 60 ? total + " min this week" : (total / 60) + " h " + (total % 60) + " min this week", Theme.UiFont(10.5f, FontStyle.Bold), Theme.Text);
             c.Gap(8);
             c.Add(new WeekChart { Minutes = days, Goal = S.HomeGoal > 0 ? S.HomeGoal : 60 }, Px(110));
+        }
+
+        void BuildGrades(Card c)
+        {
+            int shown = 0;
+            for (int i = 0; i < Data.Subjects.Count; i++)
+            {
+                var s = Data.Subjects[i];
+                var r = Grades.Summarize(s);
+                if (!r.Current.HasValue) continue;
+                string sub = Grades.Pct(r.Current.Value) + (r.Goal > 0 ? "  ·  goal " + Grades.Pct(r.Goal) : "");
+                if (r.Needed.HasValue && r.Needed.Value > 0 && r.Needed.Value <= 100) sub += "  ·  need " + Grades.Pct(r.Needed.Value);
+                else if (r.Needed.HasValue && r.Needed.Value > 100) sub += "  ·  out of reach";
+                var subj = s;
+                c.Item(s.Name, sub, Theme.SubjectColor(s, i), () => host.Command("grades:" + subj.Id));
+                c.Add(new Meter { Value = (float)Math.Min(1, r.Current.Value / 100), Color = Grades.Heat(r.Current.Value, r.Goal), Indent = Px(26) }, Px(4));
+                c.Gap(4);
+                shown++;
+            }
+            if (shown == 0) c.Line("Add your test and assignment marks to see how each subject is going.", Theme.UiFont(10f), Theme.SubText);
+            c.Gap(6);
+            c.Buttons(new[] { Tuple.Create(shown == 0 ? "Add a mark" : "Open grades", "grades", false) }, cmd => host.Command(cmd));
         }
 
         void BuildMistakes(Card c)
