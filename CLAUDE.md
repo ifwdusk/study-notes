@@ -275,19 +275,28 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
 ## Release state (update after every release)
-- Latest stable: **v1.7** (Dec 2026): everything from 1.7 betas 1 and 2. Editor: right-click menus, slash menu, tables,
-  callout boxes, folding headings (with a warning), # / ## / ### headings, outline, word count, templates, version history,
-  Trash, pin/favourites, split view, spell check, equations. Study: card browser, suspend/bury, leeches, typed answers,
-  reverse cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards.
-- Latest beta: **v1.8-beta.2** (Dec 2026). The README beta link points at it.
-- Program.cs currently says 1.8.0-beta.2.
-- **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1 (released): beta-to-stable updates, tables
-  that fit split view, find and replace, quick open, daily backups, plus fixes (adding a row mid-table, positions near the
-  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2 (released): links
-  between notes (`[[`, with backlinks) and picture cards (hide labels on a diagram). Later ideas: read aloud, grade tracker.
-- Beta 2 was tested off-screen (scratch `linktest.ps1` + `linkdrv.cs`, `pictest.ps1` + `picdrv.cs`). Next: the owner's feedback
-  on the 1.8 betas; then stable 1.8, or more betas (ideas: read aloud, grade tracker), as the owner decides.
-- Nothing in 1.7 or the 1.8 betas was clicked by hand before release: it was tested off-screen
+- Latest stable: **v1.8** (Dec 2026): everything from 1.8 betas 1 and 2 (find and replace, quick open, daily backups, tables
+  that fit split view, beta-to-stable updates, links between notes, picture cards) plus the grade tracker (never in a beta)
+  and fixes (SelectNote with split view, explain cards in "Practise these").
+- Latest beta: none. The README says "No beta right now".
+- Program.cs currently says 1.8.0.
+- Read aloud was dropped by the owner (Dec 2026).
+- **1.9 (owner's list, Dec 2026, not started)**. Editor typing:
+  - Smart lists: Enter on an empty bullet ends the list; Tab / Shift+Tab indent and outdent.
+  - Auto-pairs: typing (, " or {{ adds the closing one.
+  - Text shortcuts: -> to an arrow, <= to less-or-equal, -- to an em dash, 1/2 to a half sign; each can be turned off.
+  - Markdown-style typing: "# " heading (exists: HashHeading), "- " bullet, "[] " checkbox, **bold** turns bold.
+  - Move line up/down with Alt+Up / Alt+Down.
+  - Double-click selects a word, triple-click a line, like Word.
+  - Paste as plain text with Ctrl+Shift+V (exists).
+  - Find and replace with Ctrl+H, with match highlighting (find/replace exists on Ctrl+F / Ctrl+Shift+G; Ctrl+H is
+    currently Version history, so it has to move).
+  - Clear formatting with one key (exists: Ctrl+Space).
+  - Format painter.
+  - Sentence case / UPPERCASE for a selection.
+  - Highlight cycling: pressing the highlight shortcut again switches to the next colour.
+  - Auto-date: /today inserts today's date (the "/" menu's Date item already matches "today").
+- Nothing in 1.7 or 1.8 was clicked by hand before release: it was tested off-screen
   (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
   modal loops).
 
