@@ -272,15 +272,15 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   callout boxes, folding headings (with a warning), # / ## / ### headings, outline, word count, templates, version history,
   Trash, pin/favourites, split view, spell check, equations. Study: card browser, suspend/bury, leeches, typed answers,
   reverse cards, cram, daily new-card limit, topic study, interleaved quiz, practice exam, explain cards.
-- Latest beta: **v1.8-beta.1** (Dec 2026). The README beta link points at it.
-- Program.cs currently says 1.8.0-beta.1.
+- Latest beta: **v1.8-beta.2** (Dec 2026). The README beta link points at it.
+- Program.cs currently says 1.8.0-beta.2.
 - **1.8 in progress** (plan agreed with the owner, Dec 2026). Beta 1 (released): beta-to-stable updates, tables
   that fit split view, find and replace, quick open, daily backups, plus fixes (adding a row mid-table, positions near the
-  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2: links
+  end of notes with tables, Restore now brings back the mistake journal and Home scratchpad). Beta 2 (released): links
   between notes (`[[`, with backlinks) and picture cards (hide labels on a diagram). Later ideas: read aloud, grade tracker.
-- **Beta 2 built, not released** (Dec 2026): links between notes and picture cards, tested off-screen (scratch `linktest.ps1` +
-  `linkdrv.cs`, `pictest.ps1` + `picdrv.cs`). Next: ask the owner before publishing it.
-- Nothing in 1.7 or 1.8 beta 1 was clicked by hand before release: it was tested off-screen
+- Beta 2 was tested off-screen (scratch `linktest.ps1` + `linkdrv.cs`, `pictest.ps1` + `picdrv.cs`). Next: the owner's feedback
+  on the 1.8 betas; then stable 1.8, or more betas (ideas: read aloud, grade tracker), as the owner decides.
+- Nothing in 1.7 or the 1.8 betas was clicked by hand before release: it was tested off-screen
   (scratch `quietmain.ps1` for the editor; `studytest.ps1` + `studydrv.cs` drive study pages from a timer inside their
   modal loops).
 
