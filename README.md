@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->_No beta right now._<!-- /beta -->
+<!-- beta -->**[Try the beta: 1.9 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.9-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -24,6 +24,7 @@ Click **More info**, then **Run anyway**.
 - **Templates**: Cornell notes, lab report, essay plan, vocabulary list and chapter summary
 - **Spell check** with your own dictionary for subject words
 - **Split view** for two notes side by side
+- **Quick typing**: `- ` starts a bullet, `[] ` a checkbox, `**bold**` turns bold; Tab and Shift+Tab indent list items, Enter on an empty bullet ends the list; brackets and quotes close themselves; `->`, `<=`, `--` and `1/2` turn into →, ≤, — and ½ (each can be turned off); Alt+Up and Alt+Down move lines
 - **Links between notes**: type **[[** and pick a note; click a link to open it (Alt+Left goes back), see which notes link to the one you're reading, and links follow when a note is renamed
 - **Find and replace** in a note (Ctrl+F), and **quick open** (Ctrl+P): type part of a name to jump to any note or run any command
 - **Version history** of each note with restore, and a **Trash** that keeps deleted notes and subjects for 30 days

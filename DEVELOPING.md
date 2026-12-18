@@ -75,6 +75,7 @@ double-click can edit them.
 - src/QuickOpen.cs: quick open (Ctrl+P)
 - src/Slash.cs: the "/" quick insert menu (also lists notes after "[[")
 - src/Links.cs: links between notes ([[Title]]), backlinks, renaming links
+- src/Typing.cs: typing helpers: text shortcuts, auto-pairs, markdown-style typing, list Tab/Enter, move lines (Alt+Up/Down)
 - src/PictureCards.cs: picture cards (boxes over a diagram's labels): the editor page, the picture in Review, finding labels with text recognition
 - src/Outline.cs: headings, folding, the outline panel, word count
 - src/Spell.cs: spell check (Windows spell checker) and the own dictionary

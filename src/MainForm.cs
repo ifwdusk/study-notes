@@ -167,6 +167,8 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 Item("Bullet list", Keys.Control | Keys.Shift | Keys.L, ToggleBullet),
                 Item("Checklist", Keys.Control | Keys.Shift | Keys.K, ToggleChecklist),
+                Item("Move line up", Keys.Alt | Keys.Up, () => MoveLines(-1)),
+                Item("Move line down", Keys.Alt | Keys.Down, () => MoveLines(1)),
                 Item("Text colour", Keys.Control | Keys.Shift | Keys.C, ToggleTextColor),
                 Item("Highlight", Keys.Control | Keys.Shift | Keys.H, ToggleHighlight),
                 Item("Add comment under the line...", Keys.Control | Keys.Shift | Keys.M, AddComment),
@@ -227,6 +229,9 @@ namespace StudyNotes
                 CheckItem("Check spelling", Keys.None, () => !data.Settings.NoSpellCheck, ToggleSpelling),
                 CheckItem("Maths as you type (x^2, \\pi)", Keys.None, () => !data.Settings.NoMathTyping, () => { data.Settings.NoMathTyping = !data.Settings.NoMathTyping; Storage.Save(data); }),
                 CheckItem("Quick insert menu (type /)", Keys.None, () => !data.Settings.NoSlashMenu, () => { data.Settings.NoSlashMenu = !data.Settings.NoSlashMenu; Storage.Save(data); }),
+                CheckItem("Close brackets and quotes as you type", Keys.None, () => !data.Settings.NoAutoPairs, () => { data.Settings.NoAutoPairs = !data.Settings.NoAutoPairs; Storage.Save(data); }),
+                CheckItem("Markdown typing (- , [] , **bold**)", Keys.None, () => !data.Settings.NoMarkdownTyping, () => { data.Settings.NoMarkdownTyping = !data.Settings.NoMarkdownTyping; Storage.Save(data); }),
+                ShortcutsMenu(),
                 CheckItem("Warn before folding clears Undo", Keys.None, () => !data.Settings.NoFoldWarning, () => { data.Settings.NoFoldWarning = !data.Settings.NoFoldWarning; Storage.Save(data); }),
                 new ToolStripSeparator(),
                 Item("Customize appearance...", Keys.Control | Keys.Oemcomma, OpenAppearance, "Ctrl+,", false, typeof(AppearanceDialog)),
@@ -1091,6 +1096,7 @@ namespace StudyNotes
             dirty = false;
             loading = false;
             rawCache = null;
+            pairAt = -1;
             CloseSlash();
             TrackTitle();
             FitTables(editor);
@@ -2022,8 +2028,12 @@ namespace StudyNotes
             if (SlashKey(e)) return;
             if (e.KeyCode == Keys.Escape && FindOpen) { e.Handled = e.SuppressKeyPress = true; CloseFind(true); return; }
             UnfoldBeforeEdit(e);
+            if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt && CanFormat && ListTab(e.Shift)) { e.Handled = e.SuppressKeyPress = true; return; }
+            if (e.KeyCode == Keys.Back && e.Modifiers == Keys.None && CanFormat && PairBackspace()) { e.Handled = e.SuppressKeyPress = true; return; }
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
+            pairAt = -1;
             if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
+            if (ListEnter()) { e.SuppressKeyPress = true; return; }
             if (HeadingEnter()) { e.SuppressKeyPress = true; return; }
             if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
             int p = editor.SelectionStart;
@@ -2674,6 +2684,10 @@ FORMATTING
   Ctrl+B / I / U      Bold / Italic / Underline
   Ctrl+Shift+L        Bullet list
   Ctrl+Shift+K        Checklist (click a box to tick it)
+  Tab / Shift+Tab     Indent / outdent a list item (Enter on an empty item ends the list)
+  Alt+Up / Alt+Down   Move the line up / down
+  - or [] then space  Start a bullet / a checklist item;  **words** turns bold
+  -> <= -- 1/2        Become → ≤ — ½ (View > Text shortcuts)
   Ctrl+Shift+P        Insert a picture (or paste / drag one in)
   Ctrl+Shift+C        Text colour (the last colour picked)
   Ctrl+Shift+H        Highlight (the last colour picked)

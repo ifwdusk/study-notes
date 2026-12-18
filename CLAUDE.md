@@ -43,6 +43,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Slash.cs | The "/" quick insert menu (`SlashPopup`, never activated); also the note list after `[[` (`linkMode`) |
 | Links.cs | Links between notes: `LinkRx`, `LinkTarget`, painting, click/Alt+Left (`linkBack`), backlinks label, `CommitRename`/`RenameLinks` |
 | PictureCards.cs | Picture cards: `PictureCardSet`/`PictureMask` (data), `PicCards` (blips in RTF, `ImageOf`, `CheckMissing`), `PictureView` (Review), `MaskCanvas` + `PictureCardForm` (editor page) |
+| Typing.cs | Typing helpers (MainForm + NoteEditor partials): `TextShortcuts`, auto-pairs (`PairKey`, `pairAt`), markdown typing (`MarkdownKey`, `BoldAfter`), `ListEnter`/`ListTab`, `MoveLines`, `NoteEditor.CopyFormatted` |
 | Outline.cs | Heading scan, folding, `OutlinePanel`, word count and reading time |
 | Spell.cs | `Spelling` (Windows ISpellChecker COM), squiggles, own dictionary (`AppData.Dictionary`) |
 | MathRender.cs | Simple LaTeX to a picture (box layout), `EquationDialog` |
@@ -200,6 +201,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - **Daily backups (1.8)**: `Storage.DailyBackup` copies data.json to `backups\auto-yyyy-MM-dd.studynotes` at the first start of
   a day (and past midnight), keeping 14. `Storage.Load` tries data.json, data.backup.json, then those; unreadable files are
   kept as `*-damaged-*.json` and `LoadProblem` makes MainForm say so.
+- **Typing (1.9 beta 1)**: `EditorKeyPress` calls `TypingKey` first. Settings NoAutoPairs, NoTextShortcuts, NoMarkdownTyping
+  and `TextShortcutsOff` (ids from `TextShortcuts`) are all off-by-default flags. `pairAt` is the position of the closing char
+  that was auto-inserted; it must follow every edit before it (typed chars, backspace, shortcut replacements) or step-over
+  breaks; it's reset on Enter, LoadNote and markdown conversions. AtWordEnd shortcuts (`--`, fractions) wait for the next char
+  so `---` and `11/2` stay. Shortcut replacements run in a BeginInvoke after the key and are one undo step (Ctrl+Z gives back
+  what was typed). `MoveLines` copies formatted text through TOM (`CopyFormatted`) in one `BeginStep` and refuses table parts.
+  List indent is 24 px a level (`IndentStep`). Tested off-screen by scratch `typtest.ps1` + `typdrv.cs`.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -281,7 +289,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest beta: none. The README says "No beta right now".
 - Program.cs currently says 1.8.0.
 - Read aloud was dropped by the owner (Dec 2026).
-- **1.9 (owner's list, Dec 2026, not started)**. Editor typing:
+- **1.9 (owner's list, Dec 2026)**, split in two betas. Beta 1 (built, not yet published): smart lists, auto-pairs, text
+  shortcuts, markdown typing, move lines. Beta 2: double/triple-click, format painter, case commands, highlight cycling,
+  Ctrl+H find/replace (Version history needs a new key). The full list:
   - Smart lists: Enter on an empty bullet ends the list; Tab / Shift+Tab indent and outdent.
   - Auto-pairs: typing (, " or {{ adds the closing one.
   - Text shortcuts: -> to an arrow, <= to less-or-equal, -- to an em dash, 1/2 to a half sign; each can be turned off.

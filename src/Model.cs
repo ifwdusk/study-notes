@@ -265,6 +265,11 @@ namespace StudyNotes
         [DataMember] public int NewCardsPerDay;        // new flashcards a day: 0 = 20, -1 = no limit (1.7)
         [DataMember] public bool ReverseCards;         // also ask every term :: answer card backwards (1.7)
         [DataMember] public bool ReviewTyped;          // type the answer in Review before it's shown (1.7)
+        // Typing (1.9). false = the default.
+        [DataMember] public bool NoAutoPairs;          // false = ( " and {{ get their closing half
+        [DataMember] public bool NoTextShortcuts;      // false = -> becomes an arrow and so on
+        [DataMember] public List<string> TextShortcutsOff; // ids of single text shortcuts turned off; null = none
+        [DataMember] public bool NoMarkdownTyping;     // false = "- ", "[] " and **bold** work as you type
 
         public Settings CloneAppearance()
         {

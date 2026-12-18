@@ -618,6 +618,7 @@ namespace StudyNotes
         void EditorKeyPress(object sender, KeyPressEventArgs e)
         {
             if (!CanFormat) return;
+            if (TypingKey(e.KeyChar)) { e.Handled = true; return; }
             if (e.KeyChar == ' ')
             {
                 if (HashHeading()) { e.Handled = true; return; }
