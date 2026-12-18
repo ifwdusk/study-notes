@@ -295,12 +295,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest stable: **v1.8** (Dec 2026): everything from 1.8 betas 1 and 2 (find and replace, quick open, daily backups, tables
   that fit split view, beta-to-stable updates, links between notes, picture cards) plus the grade tracker (never in a beta)
   and fixes (SelectNote with split view, explain cards in "Practise these").
-- Latest beta: **v1.9-beta.1** (Dec 2026): smart lists, auto-pairs, text shortcuts, markdown typing, move lines. The README
-  links to it.
-- Program.cs currently says 1.9.0-beta.1.
+- Latest beta: **v1.9-beta.2** (Dec 2026): format painter, change case, highlight cycling, Ctrl+H find/replace, keeping the line
+  break when typing over whole lines; beta 1 had smart lists, auto-pairs, text shortcuts, markdown typing, move lines. The README
+  links to it. Next step: 1.9 stable once the owner has tried the betas.
+- Program.cs currently says 1.9.0-beta.2.
 - Read aloud was dropped by the owner (Dec 2026).
 - **1.9 (owner's list, Dec 2026)**, split in two betas. Beta 1 (released): smart lists, auto-pairs, text
-  shortcuts, markdown typing, move lines. Beta 2 (built, not yet published): double/triple-click,
+  shortcuts, markdown typing, move lines. Beta 2 (released): double/triple-click,
   format painter, case commands, highlight cycling, Ctrl+H find/replace (Version history moved to Ctrl+Alt+H). The full list:
   - Smart lists: Enter on an empty bullet ends the list; Tab / Shift+Tab indent and outdent.
   - Auto-pairs: typing (, " or {{ adds the closing one.
