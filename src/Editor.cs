@@ -161,6 +161,7 @@ namespace StudyNotes
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if ((keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert) || keyData == (Keys.Control | Keys.Shift | Keys.V)) && !ReadOnly) KeepParagraphMark();
             if ((keyData == (Keys.Control | Keys.V) || keyData == (Keys.Shift | Keys.Insert)) && PastingImage != null && Clipboard.ContainsImage())
             {
                 using (var img = Clipboard.GetImage()) if (img != null) PastingImage(img);
@@ -172,6 +173,7 @@ namespace StudyNotes
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == 0x0020 /* WM_SETCURSOR */ && PaintCursor != null && ((long)m.LParam & 0xFFFF) == 1 /* HTCLIENT */) { Cursor.Current = PaintCursor; m.Result = (IntPtr)1; return; }
             if (m.Msg == 0x0020 /* WM_SETCURSOR */ && HandCursor) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
             if ((m.Msg == 0x0201 /* WM_LBUTTONDOWN */ || m.Msg == 0x0203 /* WM_LBUTTONDBLCLK */) && MarginDown != null)
             {

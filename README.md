@@ -6,7 +6,7 @@ A note-taking and study app for Windows.
 
 **[Download Study Notes](https://github.com/ifwdusk/study-notes/releases/latest)**: under **Assets**, click **StudyNotes.exe**.
 
-<!-- beta -->**[Try the beta: 1.9 beta 1](https://github.com/ifwdusk/study-notes/releases/tag/v1.9-beta.1)**: new features early, maybe with rough edges.<!-- /beta -->
+<!-- beta -->**[Try the beta: 1.9 beta 2](https://github.com/ifwdusk/study-notes/releases/tag/v1.9-beta.2)**: new features early, maybe with rough edges.<!-- /beta -->
 
 There's nothing to install: just run the exe. It works on Windows 10 and 11.
 
@@ -25,8 +25,9 @@ Click **More info**, then **Run anyway**.
 - **Spell check** with your own dictionary for subject words
 - **Split view** for two notes side by side
 - **Quick typing**: `- ` starts a bullet, `[] ` a checkbox, `**bold**` turns bold; Tab and Shift+Tab indent list items, Enter on an empty bullet ends the list; brackets and quotes close themselves; `->`, `<=`, `--` and `1/2` turn into →, ≤, — and ½ (each can be turned off); Alt+Up and Alt+Down move lines
+- **Format painter** to copy formatting, **change case** (Sentence case, UPPERCASE, lowercase), and press the highlight key again for the next colour
 - **Links between notes**: type **[[** and pick a note; click a link to open it (Alt+Left goes back), see which notes link to the one you're reading, and links follow when a note is renamed
-- **Find and replace** in a note (Ctrl+F), and **quick open** (Ctrl+P): type part of a name to jump to any note or run any command
+- **Find and replace** in a note (Ctrl+F, Ctrl+H) with every match highlighted, and **quick open** (Ctrl+P): type part of a name to jump to any note or run any command
 - **Version history** of each note with restore, and a **Trash** that keeps deleted notes and subjects for 30 days
 - **Import** flashcards from Quizlet or Anki, documents from Word or Google Docs, and photos of notes (the app reads the text)
 - **Flashcards** written right in your notes (`term :: answer`, `term ::: answer` to ask both ways, `{{cloze}}`, `Explain:` cards you answer in your own words, or **picture cards**: boxes over the labels of a diagram, which the app can find for you), reviewed with spaced repetition: type your answers if you like, cap new cards a day, and study a whole subject or a single topic

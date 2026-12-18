@@ -44,6 +44,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Links.cs | Links between notes: `LinkRx`, `LinkTarget`, painting, click/Alt+Left (`linkBack`), backlinks label, `CommitRename`/`RenameLinks` |
 | PictureCards.cs | Picture cards: `PictureCardSet`/`PictureMask` (data), `PicCards` (blips in RTF, `ImageOf`, `CheckMissing`), `PictureView` (Review), `MaskCanvas` + `PictureCardForm` (editor page) |
 | Typing.cs | Typing helpers (MainForm + NoteEditor partials): `TextShortcuts`, auto-pairs (`PairKey`, `pairAt`), markdown typing (`MarkdownKey`, `BoldAfter`), `ListEnter`/`ListTab`, `MoveLines`, `NoteEditor.CopyFormatted` |
+| FormatTools.cs | Format painter (`painter`, `PaintFormat` on mouse up, `PaintCursor`), `ChangeCase`/`Recase` (Ctrl+Shift+F3), highlight cycling (`ToggleHighlight`), `KeepParagraphMark`, the old Ctrl+Shift+G key |
 | Outline.cs | Heading scan, folding, `OutlinePanel`, word count and reading time |
 | Spell.cs | `Spelling` (Windows ISpellChecker COM), squiggles, own dictionary (`AppData.Dictionary`) |
 | MathRender.cs | Simple LaTeX to a picture (box layout), `EquationDialog` |
@@ -208,6 +209,14 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   so `---` and `11/2` stay. Shortcut replacements run in a BeginInvoke after the key and are one undo step (Ctrl+Z gives back
   what was typed). `MoveLines` copies formatted text through TOM (`CopyFormatted`) in one `BeginStep` and refuses table parts.
   List indent is 24 px a level (`IndentStep`). Tested off-screen by scratch `typtest.ps1` + `typdrv.cs`.
+- **Editing tools (1.9 beta 2)**: Ctrl+H = find and replace (Ctrl+Shift+G still works through MainForm.ProcessCmdKey),
+  Version history moved to Ctrl+Alt+H. RichEdit already selects a word (with its trailing space) on double-click and the
+  paragraph (with its break) on triple-click; `KeepParagraphMark` drops that break from the selection before typing or
+  pasting over it. TOM `ChangeCase` is NOT recorded in undo: change case goes through `ReplaceKeepingFormat` (EM_REPLACESEL per
+  run of changed letters, per letter where `SameFormat` says the run is mixed), and keeps card history like `ReplaceHits`.
+  The painter stores font, colours and char offset (not TOM objects, so it works across panes); with no selection it copies
+  the word at the caret and paints the word clicked. Highlight cycling goes pen, the next colours, then none; it never
+  changes the pen. Tested off-screen by scratch `b2test.ps1` + `b2drv.cs`; the posted-key typing tests can flake when the PC is busy.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -291,8 +300,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Program.cs currently says 1.9.0-beta.1.
 - Read aloud was dropped by the owner (Dec 2026).
 - **1.9 (owner's list, Dec 2026)**, split in two betas. Beta 1 (released): smart lists, auto-pairs, text
-  shortcuts, markdown typing, move lines. Beta 2: double/triple-click, format painter, case commands, highlight cycling,
-  Ctrl+H find/replace (Version history needs a new key). The full list:
+  shortcuts, markdown typing, move lines. Beta 2 (built, not yet published): double/triple-click,
+  format painter, case commands, highlight cycling, Ctrl+H find/replace (Version history moved to Ctrl+Alt+H). The full list:
   - Smart lists: Enter on an empty bullet ends the list; Tab / Shift+Tab indent and outdent.
   - Auto-pairs: typing (, " or {{ adds the closing one.
   - Text shortcuts: -> to an arrow, <= to less-or-equal, -- to an em dash, 1/2 to a half sign; each can be turned off.

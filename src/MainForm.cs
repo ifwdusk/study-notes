@@ -139,7 +139,7 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 BuildImportMenu(),
                 Item("Export note (PDF, RTF, text)...", Keys.Control | Keys.E, ExportNote),
-                Item("Version history of this note...", Keys.Control | Keys.H, OpenHistory, null, false, typeof(HistoryForm)),
+                Item("Version history of this note...", Keys.Control | Keys.Alt | Keys.H, OpenHistory, null, false, typeof(HistoryForm)),
                 new ToolStripSeparator(),
                 Item("Trash...", Keys.None, OpenTrash, null, false, typeof(TrashForm)),
                 Item("Back up to a file...", Keys.None, BackUp),
@@ -164,6 +164,8 @@ namespace StudyNotes
                 Item("Superscript (x²)", Keys.Control | Keys.Oemplus | Keys.Shift, () => SetScript(1), "Ctrl+Shift+="),
                 Item("Subscript (H₂O)", Keys.Control | Keys.Oemplus, () => SetScript(-1), "Ctrl+="),
                 Item("Clear formatting", Keys.Control | Keys.Space, ClearFormatting, "Ctrl+Space"),
+                Item("Format painter", Keys.None, TogglePainter),
+                CaseMenu(),
                 new ToolStripSeparator(),
                 Item("Bullet list", Keys.Control | Keys.Shift | Keys.L, ToggleBullet),
                 Item("Checklist", Keys.Control | Keys.Shift | Keys.K, ToggleChecklist),
@@ -239,7 +241,7 @@ namespace StudyNotes
                 darkItem,
                 new ToolStripSeparator(),
                 Item("Find in this note", Keys.Control | Keys.F, () => OpenFind(false)),
-                Item("Find and replace", Keys.Control | Keys.Shift | Keys.G, () => OpenFind(true)),
+                Item("Find and replace", Keys.Control | Keys.H, () => OpenFind(true)),
                 Item("Find next", Keys.F3, () => FindStep(1)),
                 Item("Find previous", Keys.Shift | Keys.F3, () => FindStep(-1)),
                 Item("Search all notes", Keys.Control | Keys.Alt | Keys.F, () => SearchAllNotes(null)),
@@ -372,6 +374,7 @@ namespace StudyNotes
             tools.Items.Add(ColorTool("Text colour", "Text colour (Ctrl+Shift+C). The arrow picks another colour.", ToggleTextColor, "A", true, () => Theme.TextColor(Theme.TextPen), FillTextColors));
             tools.Items.Add(ColorTool("Highlight", "Highlight (Ctrl+Shift+H). The arrow picks another colour.", ToggleHighlight, "\uE7E6", false, () => Theme.Highlight, FillHighlights));
             tools.Items.Add(Tool("Comment", "Add a comment under the line (Ctrl+Shift+M)", AddComment, FontStyle.Regular, "\uE90A", null, true));
+            tools.Items.Add(PainterTool());
             tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
             tools.Items.Add(Tool("Picture", "Insert a picture (Ctrl+Shift+P). You can also paste or drag one in.", InsertPictureFromFile, FontStyle.Regular, "\uE8B9", "Picture", true));
@@ -1593,12 +1596,6 @@ namespace StudyNotes
             MarkDirty();
         }
 
-        void ToggleHighlight()
-        {
-            if (!CanFormat) return;
-            SetHighlight(Theme.IsHighlight(editor.SelectionBackColor) ? -1 : Theme.HighlightPen);
-        }
-
         /// Adds a comment as a small, faint line under the line the selection ends on.
         void AddComment()
         {
@@ -1864,6 +1861,7 @@ namespace StudyNotes
 
         void EditorMouseUp(object sender, MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.Left && PaintFormat()) return;
             if (e.Button != MouseButtons.Left || editor.SelectionLength > 0 || !CanFormat) return;
             int box = BoxAt(e.Location);
             if (box >= 0) ToggleCheck(box);
@@ -2026,6 +2024,7 @@ namespace StudyNotes
         void EditorKeyDown(object sender, KeyEventArgs e)
         {
             if (SlashKey(e)) return;
+            if (e.KeyCode == Keys.Escape && painter != null) { e.Handled = e.SuppressKeyPress = true; StopPainter(); return; }
             if (e.KeyCode == Keys.Escape && FindOpen) { e.Handled = e.SuppressKeyPress = true; CloseFind(true); return; }
             UnfoldBeforeEdit(e);
             if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt && CanFormat && ListTab(e.Shift)) { e.Handled = e.SuppressKeyPress = true; return; }
@@ -2668,7 +2667,7 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
   Ctrl+Shift+N        New subject
   Ctrl+P              Quick open: go to any note or run any command
   Ctrl+F              Find in this note (Enter or F3 = next, Shift = previous)
-  Ctrl+Shift+G        Find and replace in this note
+  Ctrl+H              Find and replace in this note (matches are highlighted)
   Ctrl+Alt+F          Search all notes (Esc clears)
   [[                  Link to another note (click a link to open it)
   Alt+Left            Back to the note you followed a link from
@@ -2677,6 +2676,7 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
   Delete              Delete the selected note, topic or subject (asks first)
   Left / Right        Close / open the selected subject or topic
   Ctrl+E              Export note to PDF, RTF or text
+  Ctrl+Alt+H          Version history of this note
 
 FORMATTING
   Ctrl+1 / Ctrl+2     Heading 1 / Heading 2
@@ -2690,7 +2690,10 @@ FORMATTING
   -> <= -- 1/2        Become → ≤ — ½ (View > Text shortcuts)
   Ctrl+Shift+P        Insert a picture (or paste / drag one in)
   Ctrl+Shift+C        Text colour (the last colour picked)
-  Ctrl+Shift+H        Highlight (the last colour picked)
+  Ctrl+Shift+H        Highlight (the last colour picked); press again for the next colour
+  Ctrl+Shift+F3       Change case: Sentence case, UPPERCASE, lowercase
+  Double / triple click  Select a word / a paragraph
+  Format painter      Toolbar brush: copy formatting, then select text to paint it (click twice to keep it on, Esc stops)
   Ctrl+Shift+M        Add a comment under the line
   Ctrl+Shift+F        Insert a flashcard line (Term :: Answer)
   Ctrl+Shift+B        Hide the selected words for self-test {{ }}
