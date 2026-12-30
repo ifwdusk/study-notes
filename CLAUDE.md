@@ -321,8 +321,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
   Same code as beta 2. v1.8 before it had find/replace, quick open, daily backups, links, picture cards and grades.
-- Latest beta: none. The README says "No beta right now".
-- Program.cs currently says 1.9.0.
+- Latest beta: **v2.0-beta.1** (30 Dec 2026): pages (icons, covers, sub-pages, breadcrumbs, favourites section, full width),
+  export everything to Word/PDF, export/import as a code. README links to it. Next: 2.0 beta 2 = block handles (see 2.0 plan).
+- Program.cs currently says 2.0.0-beta.1.
+- 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.
 - Read aloud was dropped by the owner (Dec 2026).
 - **1.9 (owner's list, Dec 2026, released as stable)**, split in two betas. Beta 1 (released): smart lists, auto-pairs, text
   shortcuts, markdown typing, move lines. Beta 2 (released): double/triple-click,
