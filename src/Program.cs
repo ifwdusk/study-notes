@@ -55,6 +55,8 @@ namespace StudyNotes
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Theme.InstallCueFilter();
+                // the splash card appears at once, in the saved theme's colours, while the notes load
+                try { Loading.Startup = Loading.Splash(Screen.FromPoint(Cursor.Position).WorkingArea, LoadingLook.FromDataFile(), "Opening your notes..."); } catch { }
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += (s, e) => Report(e.Exception);
                 Application.Run(new MainForm());

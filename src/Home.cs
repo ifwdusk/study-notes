@@ -202,6 +202,7 @@ namespace StudyNotes
         void RefreshAll(bool full)
         {
             if (S.HomeWidgets == null) S.HomeWidgets = new List<string>(DefaultWidgets);
+            if (full) { builtVersion = Storage.Version; builtHour = ThisHour; }
             SuspendLayout();
             var want = Widgets();
             var ids = new HashSet<string>(want.Select(Id));
@@ -235,8 +236,14 @@ namespace StudyNotes
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (Visible && IsHandleCreated) RefreshAll(!editing);
+            // Rebuilding every card took about 110 ms, and Home is shown again each time a card or
+            // page over it closes: rebuild only when something was saved since, or the hour changed (the greeting).
+            if (Visible && IsHandleCreated) RefreshAll(!editing && (Storage.Version != builtVersion || ThisHour != builtHour));
         }
+
+        int builtVersion = -1;
+        DateTime builtHour;
+        static DateTime ThisHour { get { var n = DateTime.Now; return n.Date.AddHours(n.Hour); } }
 
         int lastWidth = -1;
 

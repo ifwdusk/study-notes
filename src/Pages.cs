@@ -47,7 +47,12 @@ namespace StudyNotes
         }
 
         /// Shows f inside the main window that owns `owner`. Falls back to ShowDialog when there's no main window.
-        public static DialogResult ShowInApp(this Form f, IWin32Window owner)
+        public static DialogResult ShowInApp(this Form f, IWin32Window owner) { return ShowInApp(f, owner, null); }
+
+        /// beforeReveal runs once the page or card has closed but before it's seen to go: what it
+        /// changes is what the closing animation reveals, in one transition instead of a close followed
+        /// by a crossfade. Crossfades asked for meanwhile happen at once. It mustn't open another page.
+        public static DialogResult ShowInApp(this Form f, IWin32Window owner, Action<DialogResult> beforeReveal)
         {
             var main = FindMain(owner);
             if (main == null) return f.ShowDialog(owner);
@@ -128,7 +133,7 @@ namespace StudyNotes
                     else curtain.PageIn(under, after, L.Frame.Bounds);
                     after.Dispose();
                 }
-                curtain.Dispose();
+                curtain.Done();
             }
             if (under != null) under.Dispose();
 
@@ -153,7 +158,7 @@ namespace StudyNotes
             f.Shown -= onShownSeen;
             f.HandleCreated -= rehook;
             hook.Detach();
-            Remove(main, L, anim && !main.IsDisposed && main.WindowState != FormWindowState.Minimized);
+            Remove(main, L, anim && !main.IsDisposed && main.WindowState != FormWindowState.Minimized, beforeReveal == null ? null : (Action)(() => beforeReveal(result)));
             return result;
         }
 
@@ -167,7 +172,9 @@ namespace StudyNotes
             return true;
         }
 
-        static void Remove(MainForm main, Layer L, bool anim)
+        static int revealing;   // > 0 while a beforeReveal runs
+
+        static void Remove(MainForm main, Layer L, bool anim, Action reveal)
         {
             stack.Remove(L);
             if (main.IsDisposed) return;
@@ -188,6 +195,13 @@ namespace StudyNotes
             main.ResumeLayout(true);
             L.Frame.Dispose();
             if (L.Focus != IntPtr.Zero && IsWindow(L.Focus)) SetFocus(L.Focus);
+            if (reveal != null)
+            {
+                revealing++;
+                try { reveal(); }
+                catch (Exception ex) { Program.Report(ex); }
+                finally { revealing--; }
+            }
 
             if (curtain != null)
             {
@@ -198,7 +212,7 @@ namespace StudyNotes
                     else curtain.PageOut(before, after, page);
                     after.Dispose();
                 }
-                curtain.Dispose();
+                curtain.Done();
             }
             if (before != null) before.Dispose();
 
@@ -221,13 +235,17 @@ namespace StudyNotes
         /// when it's the page on top (press Calendar again to leave the Calendar), and from another
         /// page goes straight to it. Does nothing while a question card is waiting for an answer.
         /// Runs a change to the main window behind a short crossfade from how it looked before.
-        public static void Crossfade(Form main, Action change, int ms = 160) { Crossfade(main, change, ms, null); }
+        public static void Crossfade(Form main, Action change, int ms = 140) { Crossfade(main, change, ms, null); }
 
         /// early: a snapshot taken a moment ago (on mouse down, before the click), so the fade starts
         /// sooner. It's used only if the window is still the same size, and it's disposed here.
+        /// Runs a change to the main window so that it appears all at once, without a fade: a note
+        /// switch changes the cover, path, title and text, which otherwise painted one by one.
+        public static void Swap(Form main, Action change) { Crossfade(main, change, 0, null); }
+
         internal static void Crossfade(Form main, Action change, int ms, Surface early)
         {
-            bool anim = Motion.On && main != null && main.Visible && main.WindowState != FormWindowState.Minimized;
+            bool anim = revealing == 0 && (Motion.On || ms <= 0) && main != null && main.Visible && main.WindowState != FormWindowState.Minimized;
             Surface before = null;
             if (anim && early != null && early.Width == main.ClientSize.Width && early.Height == main.ClientSize.Height) { before = early; early = null; }
             if (early != null) early.Dispose();
@@ -241,7 +259,7 @@ namespace StudyNotes
                     Surface after = Surface.Capture(main);
                     if (after != null && after.Width == before.Width && after.Height == before.Height) curtain.Fade(before, after, ms);
                     if (after != null) after.Dispose();
-                    curtain.Dispose();
+                    curtain.Done();
                 }
                 if (before != null) before.Dispose();
             }
@@ -374,7 +392,7 @@ namespace StudyNotes
         /// A card in the middle of a dimmed picture of the app.
         sealed class Overlay : Control, ILayerFrame, IThemed
         {
-            readonly Bitmap backdrop;
+            readonly Surface backdrop;   // what's under the card, darkened (GDI: a GDI+ bitmap took ~50 ms to make)
             readonly Panel card;
             readonly Label title;
             readonly Form form;
@@ -392,10 +410,9 @@ namespace StudyNotes
                 titleH = string.IsNullOrEmpty(text) ? 0 : (int)Math.Round(44 * s);
                 if (under != null)
                 {
-                    backdrop = under.ToBitmap();
-                    using (var g = Graphics.FromImage(backdrop))
-                    using (var b = new SolidBrush(Color.FromArgb(Motion.DimAlpha, 0, 0, 0)))
-                        g.FillRectangle(b, 0, 0, backdrop.Width, backdrop.Height);
+                    backdrop = new Surface(under.Width, under.Height);
+                    backdrop.Copy(under);
+                    backdrop.Darken(Motion.DimAlpha / 255f);
                 }
                 card = new Panel { Padding = new Padding(border, border + titleH, border, border) };
                 title = new Label
@@ -458,7 +475,9 @@ namespace StudyNotes
                 var g = e.Graphics;
                 if (backdrop != null)
                 {
-                    g.DrawImageUnscaled(backdrop, 0, 0);
+                    IntPtr hdc = g.GetHdc();
+                    try { backdrop.PaintTo(hdc); }
+                    finally { g.ReleaseHdc(hdc); }
                     using (var b = new SolidBrush(Dim()))
                     {
                         if (Width > backdrop.Width) g.FillRectangle(b, backdrop.Width, 0, Width - backdrop.Width, Height);
@@ -526,7 +545,7 @@ namespace StudyNotes
     sealed class Surface : IDisposable
     {
         public IntPtr Dc { get; private set; }
-        IntPtr bmp, old;
+        IntPtr bmp, old, bits;
         public readonly int Width, Height;
 
         public Surface(int w, int h)
@@ -536,7 +555,6 @@ namespace StudyNotes
             IntPtr screen = GetDC(IntPtr.Zero);
             Dc = CreateCompatibleDC(screen);
             ReleaseDC(IntPtr.Zero, screen);
-            IntPtr bits;
             bmp = CreateDIBSection(Dc, ref bi, 0, out bits, IntPtr.Zero, 0);
             old = SelectObject(Dc, bmp);
         }
@@ -550,10 +568,33 @@ namespace StudyNotes
                 if (cs.Width <= 0 || cs.Height <= 0 || !f.IsHandleCreated) return null;
                 RedrawWindow(f.Handle, IntPtr.Zero, IntPtr.Zero, 0x0100 /* UPDATENOW */ | 0x0080 /* ALLCHILDREN */);
                 var s = new Surface(cs.Width, cs.Height);
-                if (!PrintWindow(f.Handle, s.Dc, 3 /* PW_CLIENTONLY | PW_RENDERFULLCONTENT */)) { s.Dispose(); return null; }
+                // Copying from the window's own DC reads its DWM surface: the same pixels as
+                // PrintWindow(PW_RENDERFULLCONTENT), also when other windows cover it, 5-10 times
+                // faster (that took 80-200 ms per snapshot, twice for every page, card and crossfade).
+                // A window entirely off the screen copies as one flat colour: then PrintWindow.
+                IntPtr wdc = GetDC(f.Handle);
+                bool ok = wdc != IntPtr.Zero && BitBlt(s.Dc, 0, 0, s.Width, s.Height, wdc, 0, 0, 0x00CC0020);
+                if (wdc != IntPtr.Zero) ReleaseDC(f.Handle, wdc);
+                if (ok && s.Flat()) ok = false;
+                if (!ok && !PrintWindow(f.Handle, s.Dc, 3 /* PW_CLIENTONLY | PW_RENDERFULLCONTENT */)) { s.Dispose(); return null; }
                 return s;
             }
             catch { return null; }
+        }
+
+        /// True when a grid of sample pixels is all one colour (a blank copy, not a real window).
+        bool Flat()
+        {
+            if (bits == IntPtr.Zero) return false;
+            GdiFlush();
+            int first = Marshal.ReadInt32(bits);
+            for (int gy = 0; gy < 12; gy++)
+                for (int gx = 0; gx < 12; gx++)
+                {
+                    int x = (int)((gx + 0.5) * Width / 12), y = (int)((gy + 0.5) * Height / 12);
+                    if (Marshal.ReadInt32(bits, (y * Width + x) * 4) != first) return false;
+                }
+            return true;
         }
 
         public Bitmap ToBitmap()
@@ -566,6 +607,14 @@ namespace StudyNotes
                 g.ReleaseHdc(hdc);
             }
             return b;
+        }
+
+        public void PaintTo(IntPtr hdc) { BitBlt(hdc, 0, 0, Width, Height, Dc, 0, 0, 0x00CC0020); }
+
+        /// Darkens the whole surface by laying black over it at this opacity.
+        public void Darken(float alpha)
+        {
+            using (var black = new Surface(1, 1)) Blend(black, new Rectangle(0, 0, 1, 1), 0, 0, alpha, Width, Height);
         }
 
         public void Copy(Surface src, int x = 0, int y = 0)
@@ -610,6 +659,7 @@ namespace StudyNotes
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int flags);
         [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, int flags);
         [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool GdiFlush();
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
@@ -643,20 +693,40 @@ namespace StudyNotes
         {
             try
             {
-                var c = new Curtain();
+                // one curtain is kept hidden between transitions: making a window each time took ~35 ms
+                var c = spare != null && !spare.IsDisposed && spare.IsHandleCreated && spare.Owner == main ? spare : new Curtain();
+                if (c == spare) spare = null;
                 var r = main.RectangleToScreen(main.ClientRectangle);
                 c.origin = r.Location;
-                c.Bounds = r;
-                c.back = new Surface(first.Width, first.Height);
-                c.black = new Surface(1, 1);
+                if (c.back == null || c.back.Width != first.Width || c.back.Height != first.Height)
+                {
+                    if (c.back != null) c.back.Dispose();
+                    c.back = new Surface(first.Width, first.Height);
+                }
+                if (c.black == null) c.black = new Surface(1, 1);
                 c.back.Copy(first);
-                c.Owner = main;
+                if (c.Owner != main) c.Owner = main;
+                if (!c.IsHandleCreated) c.Bounds = r;
                 c.Present();          // content first, so it never shows blank
-                c.Show();
+                if (!c.Visible) c.Show();
                 Flush();
                 return c;
             }
             catch { return null; }
+        }
+
+        static Curtain spare;
+
+        /// Ends a transition: hides the curtain and keeps it for the next one.
+        public void Done()
+        {
+            if (IsDisposed) return;
+            if (spare == null && IsHandleCreated)
+            {
+                Hide();
+                spare = this;
+            }
+            else Dispose();
         }
 
         void Present()
@@ -692,6 +762,7 @@ namespace StudyNotes
 
         public void Fade(Surface before, Surface after, int ms)
         {
+            if (ms <= 0) { back.Copy(after); Present(); return; }
             Run(ms, t =>
             {
                 back.Copy(before);
@@ -703,7 +774,7 @@ namespace StudyNotes
         public void PageIn(Surface under, Surface page, Rectangle area)
         {
             int dist = Px(36);
-            Run(230, t =>
+            Run(200, t =>
             {
                 float e = Motion.EaseOut(t);
                 int dx = (int)Math.Round((1 - e) * dist);
@@ -716,7 +787,7 @@ namespace StudyNotes
         public void PageOut(Surface page, Surface under, Rectangle area)
         {
             int dist = Px(36);
-            Run(190, t =>
+            Run(160, t =>
             {
                 float e = Motion.EaseOut(t);
                 int dx = (int)Math.Round(e * dist);
@@ -737,7 +808,7 @@ namespace StudyNotes
         {
             var r = WithShadow(card, after.Width, after.Height);
             int rise = Px(14);
-            Run(200, t =>
+            Run(170, t =>
             {
                 float e = Motion.EaseOut(t);
                 back.Copy(under);
@@ -753,7 +824,7 @@ namespace StudyNotes
         {
             var r = WithShadow(card, before.Width, before.Height);
             int drop = Px(8);
-            Run(150, t =>
+            Run(130, t =>
             {
                 float e = Motion.EaseOut(t);
                 back.Copy(after);

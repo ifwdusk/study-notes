@@ -310,6 +310,7 @@ namespace StudyNotes
         // Home page (1.6). null/0/false = the defaults.
         [DataMember] public List<string> HomeWidgets;  // shown widgets in order, "id" or "id:wide"; null = Home.DefaultWidgets
         [DataMember] public string HomeName;           // used in the greeting
+        [DataMember] public bool Onboarded;            // the first-run welcome has been done or skipped (2.0)
         [DataMember] public int HomeGoal;              // daily study goal in minutes, 0 = 60
         [DataMember] public int HomeColumns;           // 0 = fit the width, else 1 to 3
         [DataMember] public int HomeRecent;            // notes in Recent, 0 = 6
@@ -397,6 +398,7 @@ namespace StudyNotes
                 if (s.Topics == null) s.Topics = new List<Topic>();
                 foreach (var n in s.Notes) if (n.TopicId != null && s.TopicOf(n) == null) n.TopicId = null;
                 s.FixPages();
+                Settings.Onboarded = true;   // anyone with subjects is past the welcome
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
                 if (s.Exams == null)
                 {
@@ -502,7 +504,7 @@ namespace StudyNotes
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StudyNotes");
             }
         }
-        static string FilePath { get { return Path.Combine(Folder, "data.json"); } }
+        public static string FilePath { get { return Path.Combine(Folder, "data.json"); } }
         static string BackupPath { get { return Path.Combine(Folder, "data.backup.json"); } }
 
         // Building a serializer reflects over every data class, so one is made and reused.
@@ -598,6 +600,7 @@ namespace StudyNotes
             string today = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             if (backedUpOn == today) return;
             backedUpOn = today;
+            Flush();
             try
             {
                 string path = Path.Combine(BackupFolder, "auto-" + today + ".studynotes");
@@ -642,7 +645,61 @@ namespace StudyNotes
             return d;
         }
 
+        // Saving happens on a worker thread: a notebook with pictures can be tens of MB, and writing it
+        // took up to half a second, during which every click waited. Save only marks the data as
+        // waiting to be written; the worker writes the newest state. If the UI changes a list while it
+        // is being written, the write fails or is slightly behind, and that change has asked for
+        // another save, so the file always ends up with the latest state. Flush waits for it.
+        static readonly object saveLock = new object();
+        static AppData pendingSave;
+        static bool saving;
+
+        /// Goes up by one at every save, so a view can tell whether anything changed since it was built.
+        public static int Version { get { return version; } }
+        static int version;
+
         public static void Save(AppData data)
+        {
+            if (data == null) return;
+            System.Threading.Interlocked.Increment(ref version);
+            lock (saveLock)
+            {
+                pendingSave = data;
+                if (saving) return;
+                saving = true;
+            }
+            var t = new System.Threading.Thread(SaveLoop) { IsBackground = true, Name = "Save", Priority = System.Threading.ThreadPriority.BelowNormal };
+            t.Start();
+        }
+
+        /// Waits until everything asked for is on disk (before closing, backing up or restoring).
+        public static void Flush()
+        {
+            lock (saveLock)
+                while (saving) System.Threading.Monitor.Wait(saveLock, 200);
+        }
+
+        static void SaveLoop()
+        {
+            int tries = 0;
+            while (true)
+            {
+                AppData d;
+                lock (saveLock)
+                {
+                    d = pendingSave;
+                    pendingSave = null;
+                    if (d == null) { saving = false; System.Threading.Monitor.PulseAll(saveLock); return; }
+                }
+                if (WriteNow(d)) { tries = 0; continue; }
+                // a list changed under it: try again in a moment, unless a newer save is already waiting
+                if (++tries > 50) { tries = 0; continue; }
+                lock (saveLock) if (pendingSave == null) pendingSave = d;
+                System.Threading.Thread.Sleep(15);
+            }
+        }
+
+        static bool WriteNow(AppData data)
         {
             try
             {
@@ -652,18 +709,18 @@ namespace StudyNotes
                 if (File.Exists(FilePath))
                 {
                     // one step: the old data.json becomes the backup and the new file takes its place
-                    try { File.Replace(tmp, FilePath, BackupPath, true); return; }
+                    try { File.Replace(tmp, FilePath, BackupPath, true); return true; }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
                     File.Copy(FilePath, BackupPath, true);
                     File.Delete(FilePath);
                 }
                 File.Move(tmp, FilePath);
+                return true;
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Save failed: " + ex.Message);
-            }
+            catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Save failed: " + ex.Message); return true; }
+            catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Save failed: " + ex.Message); return true; }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Save retried: " + ex.Message); return false; }
         }
     }
 }

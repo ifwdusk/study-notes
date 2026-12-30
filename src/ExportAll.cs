@@ -238,6 +238,10 @@ namespace StudyNotes
             using (var outp = new MemoryStream())
             {
                 gz.CopyTo(outp);
+                // GZipStream returns what it could from a cut-off code without complaining: the last
+                // four bytes of a whole one are the unpacked length, so check them
+                if (packed.Length < 18 || BitConverter.ToUInt32(packed, packed.Length - 4) != (uint)outp.Length)
+                    throw new InvalidDataException("This code isn't complete.");
                 return outp.ToArray();
             }
         }
@@ -303,14 +307,17 @@ namespace StudyNotes
                     return;
                 }
                 Cursor = Cursors.WaitCursor;
-                string done;
+                string done = null;
                 try
                 {
-                    using (var rtb = ExportAll.Build(data, !pdf))
+                    Loading.While(this, pdf ? "Making your PDF..." : "Making your Word document...", () =>
                     {
-                        if (pdf) { int pages = ExportAll.WritePdf(d.FileName, rtb); done = pages + (pages == 1 ? " page" : " pages"); }
-                        else { ExportAll.WriteDocx(d.FileName, rtb.Rtf); done = Summary(data); }
-                    }
+                        using (var rtb = ExportAll.Build(data, !pdf))
+                        {
+                            if (pdf) { int pages = ExportAll.WritePdf(d.FileName, rtb); done = pages + (pages == 1 ? " page" : " pages"); }
+                            else { ExportAll.WriteDocx(d.FileName, rtb.Rtf); done = Summary(data); }
+                        }
+                    });
                 }
                 catch (Exception ex)
                 {
@@ -359,7 +366,7 @@ namespace StudyNotes
             string tmp = Path.Combine(Path.GetTempPath(), "studynotes-code-" + Guid.NewGuid().ToString("N") + ".json");
             try
             {
-                File.WriteAllBytes(tmp, ExportAll.FromCode(code));
+                Loading.While(this, "Reading the code...", () => File.WriteAllBytes(tmp, ExportAll.FromCode(code)));
             }
             catch (Exception)
             {

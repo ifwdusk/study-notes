@@ -54,6 +54,9 @@ namespace StudyNotes
         public NavTree()
         {
             DrawMode = DrawMode.OwnerDrawVariable;
+            // The native list erases each row to the background before it's drawn, so hovering and
+            // selecting flickered: the whole list is painted here into a buffer instead (OnPaint).
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             BorderStyle = BorderStyle.None;
             IntegralHeight = false;
             AllowDrop = true;
@@ -73,62 +76,100 @@ namespace StudyNotes
             var keep = Selected;
             int top = TopIndex;
             building = true;
-            BeginUpdate();
-            Items.Clear();
-            Items.Add(new Row { Kind = Kind.Home, Text = "Home" });
+            if (SubjectFont != null)
+            {
+                var kinds = (Kind[])Enum.GetValues(typeof(Kind));
+                rowHeights = new int[kinds.Max(k => (int)k) + 1];
+                foreach (var k in kinds) rowHeights[(int)k] = RowHeight(k);
+            }
+            var rows = new List<Row>();
+            rows.Add(new Row { Kind = Kind.Home, Text = "Home" });
             if (results != null)
             {
-                Items.Add(new Row { Kind = Kind.Header, Text = results.Count == 1 ? "1 RESULT" : results.Count + " RESULTS" });
-                foreach (var n in results) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0 });
-                if (results.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes match", Depth = 0 });
+                rows.Add(new Row { Kind = Kind.Header, Text = results.Count == 1 ? "1 RESULT" : results.Count + " RESULTS" });
+                foreach (var n in results) rows.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0 });
+                if (results.Count == 0) rows.Add(new Row { Kind = Kind.Empty, Text = "No notes match", Depth = 0 });
             }
             else
             {
                 var favs = data.Subjects.SelectMany(x => x.Notes).Where(n => n.Pinned).OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
                 if (favs.Count > 0)
                 {
-                    Items.Add(new Row { Kind = Kind.Header, Text = "FAVOURITES", Fav = true });
-                    foreach (var n in favs) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0, Fav = true });
+                    rows.Add(new Row { Kind = Kind.Header, Text = "FAVOURITES", Fav = true });
+                    foreach (var n in favs) rows.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0, Fav = true });
                 }
-                Items.Add(new Row { Kind = Kind.Header, Text = "SUBJECTS" });
+                rows.Add(new Row { Kind = Kind.Header, Text = "SUBJECTS" });
                 for (int i = 0; i < data.Subjects.Count; i++)
                 {
                     var s = data.Subjects[i];
-                    Items.Add(new Row { Kind = Kind.Subject, Subject = s, Color = i });
+                    rows.Add(new Row { Kind = Kind.Subject, Subject = s, Color = i });
                     if (s.Collapsed) continue;
                     var byTime = s.Notes.OrderByDescending(n => n.PinTop).ThenByDescending(n => n.Modified).ToList(); // pinned notes first
                     foreach (var t in s.Topics)
                     {
-                        Items.Add(new Row { Kind = Kind.Topic, Subject = s, Topic = t, Depth = 1, Color = i });
+                        rows.Add(new Row { Kind = Kind.Topic, Subject = s, Topic = t, Depth = 1, Color = i });
                         if (t.Collapsed) continue;
                         var inTopic = byTime.Where(n => n.TopicId == t.Id && s.ParentOf(n) == null).ToList();
-                        AddPages(s, t, inTopic, byTime, 2, new HashSet<Note>());
-                        if (inTopic.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes in this topic yet", Depth = 2 });
+                        AddPages(rows, s, t, inTopic, byTime, 2, new HashSet<Note>());
+                        if (inTopic.Count == 0) rows.Add(new Row { Kind = Kind.Empty, Text = "No notes in this topic yet", Depth = 2 });
                     }
-                    AddPages(s, null, byTime.Where(n => s.TopicOf(n) == null && s.ParentOf(n) == null).ToList(), byTime, 1, new HashSet<Note>());
-                    if (s.Notes.Count == 0 && s.Topics.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes yet", Depth = 1 });
+                    AddPages(rows, s, null, byTime.Where(n => s.TopicOf(n) == null && s.ParentOf(n) == null).ToList(), byTime, 1, new HashSet<Note>());
+                    if (s.Notes.Count == 0 && s.Topics.Count == 0) rows.Add(new Row { Kind = Kind.Empty, Text = "No notes yet", Depth = 1 });
                 }
-                if (data.Subjects.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "Add a subject with +", Depth = 0 });
+                if (data.Subjects.Count == 0) rows.Add(new Row { Kind = Kind.Empty, Text = "Add a subject with +", Depth = 0 });
             }
-            Items.Add(new Row { Kind = Kind.Empty, Text = "" });   // room below the last row, which the native list can't scroll fully into view
+            rows.Add(new Row { Kind = Kind.Empty, Text = "" });   // room below the last row, which the native list can't scroll fully into view
+            BeginUpdate();
+            Fill(rows);
             int idx = keep == null ? -1 : IndexOf(keep);
             SelectedIndex = idx;
             lastSelected = idx;
             if (top < Items.Count) TopIndex = top;
             EndUpdate();
+            lastHeights = rowHeights;
+            rowHeights = null;
             building = false;
             hover = -1;
         }
 
+        // The native list takes about 0.15 ms per row it's given, so refilling a few hundred rows on
+        // every change (opening a subject, a save) was slow and flickered. Only the rows that differ
+        // from what's there are removed and inserted: the unchanged start and end stay.
+        int[] lastHeights;
+
+        void Fill(List<Row> rows)
+        {
+            var old = Items.Cast<Row>().ToList();
+            bool same = lastHeights != null && rowHeights != null && lastHeights.SequenceEqual(rowHeights);
+            if (!same || old.Count == 0)
+            {
+                Items.Clear();
+                Items.AddRange(rows.ToArray());
+                return;
+            }
+            int pre = 0;
+            while (pre < old.Count && pre < rows.Count && Same(old[pre], rows[pre])) pre++;
+            int suf = 0;
+            while (suf < old.Count - pre && suf < rows.Count - pre && Same(old[old.Count - 1 - suf], rows[rows.Count - 1 - suf])) suf++;
+            for (int i = old.Count - suf - 1; i >= pre; i--) Items.RemoveAt(i);
+            for (int i = pre; i < rows.Count - suf; i++) Items.Insert(i, rows[i]);
+        }
+
+        static bool Same(Row a, Row b)
+        {
+            return a.Kind == b.Kind && a.Subject == b.Subject && a.Topic == b.Topic && a.Note == b.Note && a.Depth == b.Depth
+                && a.Color == b.Color && a.Text == b.Text && a.HasKids == b.HasKids && a.Fav == b.Fav;
+        }
+
         /// Adds page rows, each followed by its sub-pages when it's open.
-        void AddPages(Subject s, Topic t, List<Note> pages, List<Note> byTime, int depth, HashSet<Note> seen)
+        void AddPages(List<Row> rows, Subject s, Topic t, List<Note> pages, List<Note> byTime, int depth, HashSet<Note> seen)
         {
             foreach (var n in pages)
             {
                 if (!seen.Add(n)) continue;
                 var kids = byTime.Where(x => x.ParentId == n.Id && x != n).ToList();
-                Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Topic = t, Depth = depth, HasKids = kids.Count > 0 });
-                if (n.Open && kids.Count > 0) AddPages(s, t, kids, byTime, depth + 1, seen);
+                rows.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Topic = t, Depth = depth, HasKids = kids.Count > 0 });
+                if (n.Open && kids.Count > 0) AddPages(rows, s, t, kids, byTime, depth + 1, seen);
             }
         }
 
@@ -451,9 +492,19 @@ namespace StudyNotes
             base.OnMeasureItem(e);
             if (e.Index < 0 || e.Index >= Items.Count || SubjectFont == null) return;
             var r = (Row)Items[e.Index];
+            if (rowHeights != null) { e.ItemHeight = rowHeights[(int)r.Kind]; return; }
+            e.ItemHeight = RowHeight(r.Kind);
+        }
+
+        // Font.Height opens a screen DC each time, which made a rebuild of a few hundred rows slow:
+        // during Rebuild the height of each kind of row is worked out once.
+        int[] rowHeights;
+
+        int RowHeight(Kind k)
+        {
             float d = Density;
             int h;
-            switch (r.Kind)
+            switch (k)
             {
                 case Kind.Home: h = (int)(SubjectFont.Height * 2.4f * d); break;
                 case Kind.Header: h = (int)(Small.Height * 3.0f * d); break;
@@ -462,7 +513,21 @@ namespace StudyNotes
                 case Kind.Note: h = (int)(NoteTitle.Height * (Previews ? 3.2f : 2.1f) * d); break;
                 default: h = (int)(Small.Height * 2.2f * d); break;
             }
-            e.ItemHeight = Math.Max(8, Math.Min(255, h));
+            return Math.Max(8, Math.Min(255, h));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (var br = new SolidBrush(Theme.Sidebar)) e.Graphics.FillRectangle(br, e.ClipRectangle);
+            int sel = SelectedIndex;
+            for (int i = Math.Max(0, TopIndex); i < Items.Count; i++)
+            {
+                var b = GetItemRectangle(i);
+                if (b.Top >= ClientSize.Height) break;
+                if (!b.IntersectsWith(e.ClipRectangle)) continue;
+                var state = i == sel ? DrawItemState.Selected | (Focused ? DrawItemState.Focus : 0) : DrawItemState.None;
+                OnDrawItem(new DrawItemEventArgs(e.Graphics, Font, b, i, state, ForeColor, BackColor));
+            }
         }
 
         protected override void OnDrawItem(DrawItemEventArgs e)

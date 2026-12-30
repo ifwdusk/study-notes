@@ -48,9 +48,19 @@ becomes a page above the status bar with a Back button (Escape also goes back); 
 form becomes a card over a dimmed picture of the app. Both are modal and return a
 DialogResult. Windows' own file and colour pickers still use `ShowDialog`.
 
-Opening and closing animate on a layered window laid over the app, using snapshots taken with
-PrintWindow, so the real controls never repaint mid-animation. Customize > "Smooth animations"
-turns this off.
+Opening and closing animate on a layered window (the curtain, kept and reused) laid over the
+app, using snapshots copied from the window's DC (PrintWindow only when that copy comes out
+blank, as it does for a window entirely off the screen), so the real controls never repaint
+mid-animation. Customize > "Smooth animations" turns this off. `ShowInApp(owner, beforeReveal)`
+runs a change after the card closes but before it's seen to go (New subject fades straight to
+the subject), and `Pages.Swap` makes a change appear at once (switching notes).
+
+## Speed
+- Saving runs on a worker thread (`Storage.Save` only asks; `Storage.Flush` waits). Call Flush
+  before reading data.json yourself.
+- The sidebar only inserts and removes the rows that changed, and paints itself double-buffered.
+- Home rebuilds its cards only when something was saved since it was last built (`Storage.Version`).
+- To time things, run a harness like tools/Offscreen.cs with Stopwatch around reflected calls.
 
 ## Tables, callouts and folding
 Tables and callout boxes are RichEdit tables inside the note's RTF (a callout is a one-cell
@@ -90,6 +100,8 @@ double-click can edit them.
 - src/PageTop.cs, src/PageTools.cs: page covers and icons, the breadcrumb bar above each page, sub-pages (2.0)
 - src/Emoji.cs: colour emoji (drawn with Direct2D) and the emoji picker
 - src/ExportAll.cs: export everything to Word or PDF, and to/from a code
+- src/Loading.cs: the loading screen at startup and the busy cover during imports (drawn on their own thread)
+- src/Onboarding.cs, src/Welcome.cs: the first-run welcome (name, look, subjects) and the window's fade-in after loading
 - src/Model.cs: data classes and saving (JSON in %AppData%\StudyNotes)
 - src/Cards.cs: flashcard extraction ("term :: answer", "term ::: answer", {{cloze}}, "Explain:" cards), spaced repetition, suspend/bury, the daily new-card limit
 - src/CardTools.cs: editing a card's line from outside its note (`CardEdit`), the card edit dialog and the Card browser

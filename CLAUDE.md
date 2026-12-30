@@ -71,6 +71,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | PageTop.cs | 2.0 pages: `CoverArt` (gradients/colours/pictures), `CoverPicker`, `PageBanner` (cover, big icon, Add icon/Add cover on hover), `Crumbs` (path bar with star and ... menu) |
 | PageTools.cs | MainForm part: icon/cover handlers, `UpdateCrumbs`, `NewSubPage`, `NestNote`, `LiftChildren`, `OpenAncestors`, `ToggleFullWidth` |
 | Emoji.cs | `ColorEmoji` (Direct2D colour emoji into cached transparent bitmaps), `EmojiList` (searchable groups), `EmojiPicker` |
+| Loading.cs | `Loading`: startup splash (`Loading.Startup`, made in Program.cs) and `Busy`/`While` covers, layered windows on their own STA thread; `LoadingLook` (colours from the theme or read from data.json) |
+| Onboarding.cs | `OnboardingForm`: first-run welcome (name, theme cards, subject chips, ready), `Outcome` (Skipped/Finished/Restore/ImportCode) |
+| Welcome.cs | MainForm part: `Step` (splash text), `Reveal` (fade in after load), `AfterReveal`, `RunWelcome`, `FinishWelcome` |
 | ExportAll.cs | Export everything: `Build` (one RichTextBox: title page, contents, subjects on new pages), `WriteDocx` (altChunk), `WritePdf` (Microsoft Print to PDF + EM_FORMATRANGE), `ToCode`/`FromCode`, `CodeImportDialog` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
 | Dialogs.cs, ExtraForms.cs | Other windows |
@@ -236,6 +239,21 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   may not show altChunks). PDF = printing the same RichTextBox to "Microsoft Print to PDF" (PrintToFile, StandardPrintController);
   page icons are left out of PDFs because the printer embeds the whole emoji font (4 MB vs 200 KB). A code is `SN1-` +
   base64url(gzip(data.json)); importing writes it to a temp file and goes through `RestoreFrom(path, "code")`.
+- **Loading and welcome (2.0 beta 2)**: Program.cs shows `Loading.Startup` before MainForm exists; MainForm starts at Opacity 0
+  and `Reveal` fades it in on Shown, then `AfterReveal` runs the welcome (when `data.Subjects.Count == 0 && !Settings.Onboarded`)
+  or the update check. The Loading thread must never touch Theme or any WinForms object of the UI thread: it gets a
+  `LoadingLook` copy. Long jobs use `Loading.While(owner, text, action)` (the cover only appears after 250 ms). `AppData.Fix`
+  sets Onboarded for anyone who already has subjects. An onboarded empty data folder still gets the guide note (CreateWelcome).
+- **Speed (2.0 beta 2)**: `Storage.Save` hands the data to a worker thread and returns (writing a 27 MB data.json took 440 ms
+  on the UI thread); a write that fails because the UI changed a list is retried, and every change asks for another save,
+  so the file ends up current. `Storage.Flush()` waits: OnClosingApp and DailyBackup call it; call it before reading
+  data.json. `Storage.Version` counts saves; Home rebuilds its cards on becoming visible only if it changed (or the hour did).
+  `Surface.Capture` BitBlts from the window DC (5 ms vs 80-200 ms for PrintWindow PW_RENDERFULLCONTENT) and falls back to
+  PrintWindow when the copy is one flat colour (a window entirely off-screen copies blank until PrintWindow has run once).
+  One `Curtain` is kept hidden for reuse (`Done()`, not Dispose). The NavTree diffs rows (`Fill`: keeps the unchanged
+  start and end; the native list costs ~0.15 ms a row) and is UserPaint + double-buffered (it flickered on hover).
+  `ShowInApp(owner, beforeReveal)` runs a change while the card closes (no separate crossfade); `Crossfade` inside it is
+  instant. `Pages.Swap` = an instant curtain swap, used for note switches. `InputDialog.Ask(..., apply)` uses beforeReveal.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -370,6 +388,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Always guard scripted keys and clicks this way, so they can't land in another app.
 - UI Automation can't click the flat WinForms buttons. Use keyboard input (Tab, Space, Enter) instead.
 - To test the updater, run a copy with a lower version from a temp folder. Never run it from the repo.
+- `tools/Offscreen.cs` seeds an onboarded empty data.json (otherwise the welcome card opens and the steps fail); give it an
+  empty data folder each run. BitBlt captures of the off-screen window are blank until a PrintWindow, which Surface.Capture handles.
 - `tools/Offscreen.cs`: a C# harness that subclasses MainForm (ShowWithoutActivation, WS_EX_NOACTIVATE, at -7000,-7000), calls
   private methods by reflection from timer steps, prints PASS/FAIL checks and PrintWindow screenshots. It sets the RichEdit
   switch itself. Use it instead of shot.ps1 while the owner may be using the PC (shot.ps1 opens a visible window).

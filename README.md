@@ -46,6 +46,7 @@ Click **More info**, then **Run anyway**.
 - **Themes**: 9 light and dark themes, accent colours, fonts and text size
   (Theme button on the toolbar, or Ctrl+, for everything)
 - **One window**: everything opens as a page or card inside the app, with smooth animations
+- **Quick to start and quick to use**: a loading screen while your notes open, a short welcome that sets up your name, look and subjects, and saving that never holds up a click
 
 ## Updates
 

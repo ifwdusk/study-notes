@@ -59,10 +59,15 @@ namespace StudyNotes
             ResumeLayout(false);
         }
 
-        public static string Ask(IWin32Window owner, string title, string label, string initial = "")
+        /// apply (optional) gets the name while the card is closing, so the change shows as it goes.
+        public static string Ask(IWin32Window owner, string title, string label, string initial = "", Action<string> apply = null)
         {
             using (var d = new InputDialog(title, label, initial))
-                return d.ShowInApp(owner) == DialogResult.OK && d.Value.Length > 0 ? d.Value : null;
+            {
+                Action<DialogResult> reveal = null;
+                if (apply != null) reveal = r => { if (r == DialogResult.OK && d.Value.Length > 0) apply(d.Value); };
+                return d.ShowInApp(owner, reveal) == DialogResult.OK && d.Value.Length > 0 ? d.Value : null;
+            }
         }
     }
 

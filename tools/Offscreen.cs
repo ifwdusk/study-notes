@@ -41,6 +41,8 @@ static class Off
     {
         outDir = args[1];
         Environment.SetEnvironmentVariable("STUDYNOTES_DATA", args[0]);
+        // past the first-run welcome (2.0 beta 2): an onboarded, empty data folder gets the guide note
+        if (!File.Exists(Path.Combine(args[0], "data.json"))) { var fresh = new AppData(); fresh.Settings.Onboarded = true; Storage.Save(fresh); Storage.Flush(); }
         AppContext.SetSwitch("Switch.System.Windows.Forms.DoNotLoadLatestRichEditControl", false);
         SetProcessDPIAware();
         Application.EnableVisualStyles();
@@ -155,7 +157,7 @@ static class Off
         Check("fix: ancestors terminate", other.AncestorsOf(tp).Count <= 2);
         Call("RefreshNav");
         Call("SelectNote", bio);
-        Storage.Save(data);
+        Storage.Save(data); Storage.Flush();
         var json = File.ReadAllText(Path.Combine(Environment.GetEnvironmentVariable("STUDYNOTES_DATA"), "data.json"));
         Check("saved: icon, cover and parent are in data.json", json.Contains("\"Icon\"") && json.Contains("\"ParentId\"") && json.Contains("g:Ocean"));
         Shot(f, "8-after-logic");

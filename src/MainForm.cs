@@ -64,9 +64,12 @@ namespace StudyNotes
 
         public MainForm()
         {
+            Step("Loading your notes...");
             data = Storage.Load();
+            Step("Checking everything is in order...");
             if (Storage.LoadProblem != null) Storage.Save(data);    // the unreadable file was put aside
             Storage.DailyBackup();
+            Step("Getting your notes ready...");
             Cards.ReverseAll = data.Settings.ReverseCards;
             Theme.Load(data.Settings);
             BuildListFonts();
@@ -92,13 +95,14 @@ namespace StudyNotes
             MainMenuStrip = menu;
             ResumeLayout(false);
             PerformLayout();
+            if (Motion.On && Loading.Startup != null) Opacity = 0;   // fades in as the splash fades out
 
             autosave.Tick += (s, e) => { autosave.Stop(); SaveCurrent(); };
             clock.Tick += (s, e) => TimerTick();
             secondsLeft = data.Settings.FocusMinutes * 60;
 
             Load += (s, e) => OnFirstLoad();
-            Shown += (s, e) => { TellLoadProblem(); CheckForUpdates(true); };
+            Shown += (s, e) => BeginInvoke((Action)Reveal);
             FormClosing += (s, e) =>
             {
                 if (Pages.DeferClose(this, e.CloseReason)) { e.Cancel = true; return; }
@@ -644,7 +648,8 @@ namespace StudyNotes
             ApplyAppearance();
             SetCueBanner(searchBox.TextBox, "Search all notes...");
 
-            if (data.Subjects.Count == 0) CreateWelcome();
+            needsWelcome = data.Subjects.Count == 0 && !data.Settings.Onboarded;
+            if (data.Subjects.Count == 0 && !needsWelcome) CreateWelcome();
             RefreshSubjects();
             RefreshTags();
 
@@ -677,15 +682,16 @@ namespace StudyNotes
             if (WindowState == FormWindowState.Normal) { data.Settings.WinW = Width; data.Settings.WinH = Height; }
             data.Settings.LastNoteId = curNote == null ? null : curNote.Id;
             Storage.Save(data);
+            Storage.Flush();
             if (notify != null) { notify.Visible = false; notify.Dispose(); }
         }
 
-        void CreateWelcome()
+        Note CreateWelcome(Subject into = null)
         {
-            var s = new Subject { Name = "Getting started" };
-            var n = new Note { Title = "Welcome to Study Notes" };
+            var s = into;
+            if (s == null) { s = new Subject { Name = "Getting started" }; data.Subjects.Add(s); }
+            var n = new Note { Title = "Welcome to Study Notes", Icon = "\U0001F44B", Cover = "g:Sunrise" };
             s.Notes.Add(n);
-            data.Subjects.Add(s);
 
             // build formatted welcome content with a scratch RichTextBox
             using (var r = new RichTextBox())
@@ -722,6 +728,7 @@ namespace StudyNotes
             }
             data.Today();
             Storage.Save(data);
+            return n;
         }
 
         // ───────────────────────── lists ─────────────────────────
@@ -818,7 +825,7 @@ namespace StudyNotes
                 bool keep = curNote != null && data.SubjectOf(curNote) == s && (t == null || curNote.TopicId == t.Id);
                 if (!keep) LoadNote(null);
             };
-            if (OnHome) Pages.Crossfade(this, show); else show();
+            if (OnHome) Pages.Crossfade(this, show); else if (curNote != null) Pages.Swap(this, show); else show();
         }
 
         void NoteChosen(Note n)
@@ -827,7 +834,7 @@ namespace StudyNotes
             SaveCurrent();
             curSubject = data.SubjectOf(n);
             curTopic = curSubject == null ? null : curSubject.TopicOf(n);
-            if (OnHome) Pages.Crossfade(this, () => LoadNote(n)); else LoadNote(n);
+            if (OnHome) Pages.Crossfade(this, () => LoadNote(n)); else Pages.Swap(this, () => LoadNote(n));
         }
 
         /// Opens a note from anywhere: opens its subject and topic in the sidebar and selects it.
@@ -919,28 +926,31 @@ namespace StudyNotes
         Topic NewTopic()
         {
             if (curSubject == null) return null;
-            string name = InputDialog.Ask(this, "New topic", "Topic name (in " + curSubject.Name + "):");
-            if (name == null) return null;
-            SaveCurrent();
-            var t = new Topic { Name = name };
-            curSubject.Topics.Add(t);
-            curSubject.Collapsed = false;
-            Storage.Save(data);
-            RefreshNav();
-            nav.ShowTopic(t);
-            ChooseSubject(curSubject, t);
+            Topic t = null;
+            InputDialog.Ask(this, "New topic", "Topic name (in " + curSubject.Name + "):", "", name =>
+            {
+                SaveCurrent();
+                t = new Topic { Name = name };
+                curSubject.Topics.Add(t);
+                curSubject.Collapsed = false;
+                Storage.Save(data);
+                RefreshNav();
+                nav.ShowTopic(t);
+                ChooseSubject(curSubject, t);
+            });
             return t;
         }
 
         void RenameTopic()
         {
             if (curTopic == null) return;
-            string name = InputDialog.Ask(this, "Rename topic", "Topic name:", curTopic.Name);
-            if (name == null) return;
-            curTopic.Name = name;
-            SaveAll();
-            nav.Invalidate();
-            if (emptyHint.Visible) emptyHint.Text = EmptyText();
+            InputDialog.Ask(this, "Rename topic", "Topic name:", curTopic.Name, name =>
+            {
+                curTopic.Name = name;
+                SaveAll();
+                nav.Invalidate();
+                if (emptyHint.Visible) emptyHint.Text = EmptyText();
+            });
         }
 
         void DeleteTopic()
@@ -1186,15 +1196,17 @@ namespace StudyNotes
 
         void NewSubject()
         {
-            string name = InputDialog.Ask(this, "New subject", "Subject name:");
-            if (name == null) return;
-            SaveCurrent();
-            var s = new Subject { Name = name };
-            data.Subjects.Add(s);
-            SaveAll();
-            RefreshNav();
-            nav.ShowSubject(s);
-            ChooseSubject(s, null);
+            // done while the card closes, so it fades straight to the new subject
+            InputDialog.Ask(this, "New subject", "Subject name:", "", name =>
+            {
+                SaveCurrent();
+                var s = new Subject { Name = name };
+                data.Subjects.Add(s);
+                SaveAll();
+                RefreshNav();
+                nav.ShowSubject(s);
+                ChooseSubject(s, null);
+            });
         }
 
         void NewNote()
@@ -1219,12 +1231,13 @@ namespace StudyNotes
         void RenameSubject()
         {
             if (curSubject == null) return;
-            string name = InputDialog.Ask(this, "Rename subject", "Subject name:", curSubject.Name);
-            if (name == null) return;
-            curSubject.Name = name;
-            SaveAll();
-            nav.Invalidate();
-            UpdateMeta();
+            InputDialog.Ask(this, "Rename subject", "Subject name:", curSubject.Name, name =>
+            {
+                curSubject.Name = name;
+                SaveAll();
+                nav.Invalidate();
+                UpdateMeta();
+            });
         }
 
         void AddExamForSubject()
@@ -1382,6 +1395,9 @@ namespace StudyNotes
                 Msg.Show(this, "Your current notes couldn't be saved first, so nothing was changed.\n\n" + ex.Message, "Restore", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
+            var busy = Loading.Busy(this, "Bringing in your notes...");
+            try
+            {
             dirty = false;
             LoadNote(null);
             data.Subjects = b.Subjects;
@@ -1403,6 +1419,8 @@ namespace StudyNotes
             ShowHome(false);
             RefreshTags();
             UpdateStatus();
+            }
+            finally { busy.Close(); busy.WaitClosed(600); }
             Msg.Show(this, "Restored " + Summary(data) + ".", "Restored", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
@@ -1701,11 +1719,14 @@ namespace StudyNotes
             using (var d = new ImportCardsDialog(data.Subjects, curSubject ?? data.Subjects[0]))
             {
                 if (d.ShowInApp(this) != DialogResult.OK || d.Subject == null || d.Lines.Count == 0) return;
-                using (var nb = new NoteBuilder())
+                Loading.While(this, "Importing your flashcards...", () =>
                 {
-                    foreach (var line in d.Lines) nb.Paragraph(line);
-                    AddImportedNote(d.Subject, d.NoteTitle, nb);
-                }
+                    using (var nb = new NoteBuilder())
+                    {
+                        foreach (var line in d.Lines) nb.Paragraph(line);
+                        AddImportedNote(d.Subject, d.NoteTitle, nb);
+                    }
+                });
                 ShowInfo("Import flashcards", d.Lines.Count + (d.Lines.Count == 1 ? " flashcard was" : " flashcards were") + " added to the note \"" + d.NoteTitle + "\". Press Ctrl+R to review them.");
             }
         }
@@ -1725,9 +1746,12 @@ namespace StudyNotes
                     UseWaitCursor = true;
                     using (var nb = new NoteBuilder())
                     {
-                        if (ext == ".docx") DocxImport.Read(path, nb);
-                        else if (ext == ".rtf") { using (var r = new RichTextBox()) { r.Rtf = File.ReadAllText(path); nb.Text(r.Text, false); } }
-                        else nb.Text(File.ReadAllText(path), ext == ".md");
+                        Loading.While(this, "Importing " + Path.GetFileName(path) + "...", () =>
+                        {
+                            if (ext == ".docx") DocxImport.Read(path, nb);
+                            else if (ext == ".rtf") { using (var r = new RichTextBox()) { r.Rtf = File.ReadAllText(path); nb.Text(r.Text, false); } }
+                            else nb.Text(File.ReadAllText(path), ext == ".md");
+                        });
                         if (nb.IsEmpty) { ShowInfo("Import a document", "That document has no text to import."); return; }
                         AddImportedNote(ImportSubject(), Path.GetFileNameWithoutExtension(path), nb);
                     }
@@ -1752,12 +1776,14 @@ namespace StudyNotes
             }
             var images = new List<Image>();
             var text = new StringBuilder();
+            var busy = Loading.Busy(this, files.Length == 1 ? "Reading the text in your photo..." : "Reading photo 1 of " + files.Length + "...", 100);
             try
             {
                 UseWaitCursor = true;
                 Enabled = false;
                 foreach (var f in files)
                 {
+                    if (files.Length > 1) busy.Text = "Reading photo " + (images.Count + 1) + " of " + files.Length + "...";
                     var img = Image.FromFile(f);
                     images.Add(img);
                     string t = await Ocr.ReadAsync(img);
@@ -1771,7 +1797,7 @@ namespace StudyNotes
                 Msg.Show(this, "The text couldn't be read.\n\n" + ex.Message, AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            finally { Enabled = true; UseWaitCursor = false; }
+            finally { busy.Close(); Enabled = true; UseWaitCursor = false; }
 
             try
             {
@@ -2691,6 +2717,11 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
 - Exams, homework and study plan: open the Calendar (the calendar icon at the bottom left, or Ctrl+Shift+D) and add your dates. Review sessions are planned for you in the days before each one.
 - Stats (click your streak at the bottom left, or Ctrl+Shift+S): your streak, study time and cards mastered.
 - Make it yours: View > Customize appearance (Ctrl+,) for themes, colours and fonts. Ctrl+D switches light/dark. All shortcuts: F1.
+## Pages
+- Give a page an icon and a cover: point at the top of the page and click Add icon or Add cover.
+- Put pages inside pages: point at a page in the sidebar and click +, drag one page onto another, or type /page.
+- The path above each page takes you back up. The star adds the page to Favourites, at the top of the sidebar.
+- File > Export everything makes one Word document or PDF of all your notes. File > Export as a code gives you a code to bring everything into another PC.
 #welcome";
 
         const string ShortcutsText =
