@@ -20,6 +20,8 @@ namespace StudyNotes
             public Label Meta, Empty, Close, Links;
             public NoteEditor Editor;
             public Note Note;
+            public PageBanner Banner;
+            public Crumbs Crumbs;
         }
 
         Pane paneA, paneB;
@@ -44,6 +46,7 @@ namespace StudyNotes
                 curNote.Title = titleBox.Text.Trim().Length == 0 ? "Untitled note" : titleBox.Text.Trim();
                 MarkDirty();
                 nav.Invalidate();
+                UpdateCrumbs();
             };
             p.Title.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
             p.Title.Enter += (s, e) => Activate(p);
@@ -114,7 +117,12 @@ namespace StudyNotes
             p.Host.Controls.Add(ed);
             p.Host.Controls.Add(p.Empty);
             p.Host.Controls.Add(p.Head);
+            p.Banner = new PageBanner();
+            p.Crumbs = new Crumbs();
+            p.Host.Controls.Add(p.Banner);
+            p.Host.Controls.Add(p.Crumbs);
             p.Host.Controls.Add(p.Bar);
+            WirePageTop(p);
             return p;
         }
 
@@ -128,6 +136,8 @@ namespace StudyNotes
             headPanel = p.Head;
             editorGap = p.Gap;
             emptyHint = p.Empty;
+            banner = p.Banner;
+            crumbs = p.Crumbs;
         }
 
         /// Makes a pane the one that commands work on.
@@ -218,7 +228,7 @@ namespace StudyNotes
 
         void ShowEmpty(Pane p)
         {
-            p.Editor.Visible = p.Title.Visible = p.Meta.Visible = p.Head.Visible = false;
+            p.Editor.Visible = p.Title.Visible = p.Meta.Visible = p.Head.Visible = p.Banner.Visible = p.Crumbs.Visible = false;
             p.Empty.Visible = true;
             p.Empty.Text = p == paneB ? SplitHint : EmptyText();
         }
@@ -270,8 +280,9 @@ namespace StudyNotes
             else LayoutPane(paneA, avail);
         }
 
-        int MaxColumn(int width)
+        int MaxColumn(int width, Note n = null)
         {
+            if (n != null && n.FullWidth) return width;
             string w = data.Settings.ReadingWidth ?? "comfortable";
             return w == "full" ? width : (int)((w == "narrow" ? 640 : 820) * Theme.Scale(this));
         }
@@ -286,8 +297,10 @@ namespace StudyNotes
         {
             float k = Theme.Scale(this);
             int min = (int)((SplitOpen ? 28 : 44) * k);
-            int side = Math.Max(min, (width - MaxColumn(width)) / 2);
+            int side = Math.Max(min, (width - MaxColumn(width, NoteOf(p))) / 2);
             p.Editor.Side = side;
+            p.Banner.Side = side;
+            p.Crumbs.RightReserve = p.Close != null && SplitOpen ? (int)(34 * k) : 0;
             p.Head.Padding = new Padding(side, 0, side + (p.Close != null && SplitOpen ? (int)(24 * k) : 0), 0);
             p.Head.Height = p.Title.PreferredHeight + p.Meta.Height + p.Gap.Height;
             SetEditorRect(p.Editor);

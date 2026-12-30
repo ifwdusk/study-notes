@@ -87,6 +87,9 @@ double-click can edit them.
 - src/SplitView.cs: the editor panes, split view and the editor layout
 - src/Sidebar.cs: the left sidebar (Home, subjects that open to show topics and notes, drag and drop)
 - src/Home.cs: the Home page and its customizable cards
+- src/PageTop.cs, src/PageTools.cs: page covers and icons, the breadcrumb bar above each page, sub-pages (2.0)
+- src/Emoji.cs: colour emoji (drawn with Direct2D) and the emoji picker
+- src/ExportAll.cs: export everything to Word or PDF, and to/from a code
 - src/Model.cs: data classes and saving (JSON in %AppData%\StudyNotes)
 - src/Cards.cs: flashcard extraction ("term :: answer", "term ::: answer", {{cloze}}, "Explain:" cards), spaced repetition, suspend/bury, the daily new-card limit
 - src/CardTools.cs: editing a card's line from outside its note (`CardEdit`), the card edit dialog and the Card browser

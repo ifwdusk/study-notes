@@ -17,6 +17,7 @@ Click **More info**, then **Run anyway**.
 
 - **Home page** with today's study time, your streak, cards due, upcoming exams, recent and favourite notes and a scratchpad; customize which cards it shows
 - **Notes** organised by subject and topic in one sidebar (pin notes to the top), with text colours, highlights in six colours, and small comments under any line
+- **Pages** with a colour emoji icon and a cover (gradients, colours or your own picture); put pages inside pages, with a path at the top of each page to get back up, a **Favourites** section in the sidebar, and full width for any page
 - **Pictures** (paste or drag them in) and **checklists** you tick off
 - **Tables**, coloured **callout boxes** (Key idea, Definition, Exam tip, Common mistake) and **equations** (type `x^2` or simple LaTeX)
 - Type **/** for a quick menu of headings, lists, tables, callouts, flashcards, pictures and dates, or **#**, **##** or **###** and a space for a big, medium or small heading; **right-click** for everything else
@@ -39,7 +40,8 @@ Click **More info**, then **Run anyway**.
 - **Calendar** with your exams and homework, a **study plan** that spreads review over the weeks before each exam, and export to Google Calendar, Outlook or Apple Calendar
 - **Import dates** from a syllabus or school calendar
 - **Pomodoro timer** for focused study sessions, with your own lengths for focus and breaks
-- **Export** your notes to PDF
+- **Export** one note, or **everything** into one organised Word document or PDF with a contents page
+- **Export as a code**: all your data as one long line of letters and numbers you can paste anywhere, and import on another PC
 - **Back up** everything to one file, and restore it on another PC; a **daily backup** is kept for the last 14 days you used the app
 - **Themes**: 9 light and dark themes, accent colours, fonts and text size
   (Theme button on the toolbar, or Ctrl+, for everything)

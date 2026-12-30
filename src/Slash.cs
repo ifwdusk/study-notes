@@ -42,6 +42,7 @@ namespace StudyNotes
                 c("Divider", "A line across the page", "", "line separator rule hr", InsertDivider),
                 c("Comment", "A small note under the line", "", "note remark", AddComment),
                 c("Link to a note", "Or type [[ and the note's name", "\uE71B", "link connect page wiki backlink note", InsertLinkFromMenu),
+                c("Page", "A sub-page inside this one", "\uE8A5", "page subpage sub child nested new", () => NewSubPage(curNote, true)),
             };
             return slashAll;
         }

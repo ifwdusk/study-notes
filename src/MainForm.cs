@@ -139,11 +139,14 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 BuildImportMenu(),
                 Item("Export note (PDF, RTF, text)...", Keys.Control | Keys.E, ExportNote),
+                Item("Export everything (Word or PDF)...", Keys.None, ExportEverything),
                 Item("Version history of this note...", Keys.Control | Keys.Alt | Keys.H, OpenHistory, null, false, typeof(HistoryForm)),
                 new ToolStripSeparator(),
                 Item("Trash...", Keys.None, OpenTrash, null, false, typeof(TrashForm)),
                 Item("Back up to a file...", Keys.None, BackUp),
                 Item("Restore from a backup...", Keys.None, Restore),
+                Item("Export as a code...", Keys.None, ExportCode),
+                Item("Import from a code...", Keys.None, ImportCode),
                 BuildDailyMenu(),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
                 new ToolStripSeparator(),
@@ -412,6 +415,8 @@ namespace StudyNotes
             nav.AddSubject += NewSubject;
             nav.AddNote += (s, t) => { curSubject = s; curTopic = t; NewNote(); };
             nav.NoteDropped += (n, s, t) => MoveNote(n, s, t);
+            nav.NoteNested += NestNote;
+            nav.AddSubPage += n => NewSubPage(n, false);
             nav.Changed += () => Storage.Save(data);
             nav.DeletePressed += DeleteSelected;
             nav.RenamePressed += RenameSelected;
@@ -490,14 +495,22 @@ namespace StudyNotes
             noteMenu = new ContextMenuStrip();
             var move = new ToolStripMenuItem("Move to subject");
             var moveTopic = new ToolStripMenuItem("Move to topic");
-            var pin = Item("Add to favourites", Keys.None, TogglePin);
+            var pin = Item("Add to favourites", Keys.None, () => { TogglePin(); UpdateCrumbs(); });
             var pinTop = Item("Pin to top", Keys.None, TogglePinTop);
+            var fullWidth = Item("Full width", Keys.None, ToggleFullWidth);
+            var icon = Item("Icon...", Keys.None, () => { if (curNote != null) PickIcon(banner.RectangleToScreen(new Rectangle(banner.Side, 0, 10, banner.Height))); });
+            var cover = Item("Cover...", Keys.None, () => { if (curNote == null) return; if (string.IsNullOrEmpty(curNote.Cover)) SetCover(CoverArt.RandomGradient()); else PickCover(banner.RectangleToScreen(new Rectangle(banner.Width - banner.Side, 0, 1, banner.Height))); });
             noteMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("Open in split view", Keys.None, () => OpenSplit(curNote)),
                 Item("Rename", Keys.None, () => { titleBox.Focus(); titleBox.SelectAll(); }, "F2"),
                 Item("Duplicate", Keys.None, DuplicateNote),
                 Item("Copy link to this note", Keys.None, CopyLinkToNote),
+                Item("Add sub-page", Keys.None, () => NewSubPage(curNote, false)),
+                new ToolStripSeparator(),
+                icon,
+                cover,
+                fullWidth,
                 new ToolStripSeparator(),
                 pinTop,
                 pin,
@@ -523,6 +536,9 @@ namespace StudyNotes
                     move.DropDownItems.Add(mi);
                 }
                 pin.Text = curNote.Pinned ? "Remove from favourites" : "Add to favourites (star, shown on Home)";
+                fullWidth.Checked = curNote.FullWidth;
+                icon.Text = string.IsNullOrEmpty(curNote.Icon) ? "Add icon..." : "Change icon...";
+                cover.Text = string.IsNullOrEmpty(curNote.Cover) ? "Add cover" : "Change cover...";
                 pinTop.Text = curNote.PinTop ? "Unpin from top" : "Pin to top of " + (curTopic != null && curNote.TopicId == curTopic.Id ? "topic" : "subject");
                 moveTopic.DropDownItems.Clear();
                 var none = new ToolStripMenuItem("No topic") { Checked = curNote.TopicId == null };
@@ -824,6 +840,7 @@ namespace StudyNotes
             bool changed = false;
             if (curSubject != null && curSubject.Collapsed) { curSubject.Collapsed = false; changed = true; }
             if (curTopic != null && curTopic.Collapsed) { curTopic.Collapsed = false; changed = true; }
+            if (n != null && OpenAncestors(n)) changed = true;
             if (changed) Storage.Save(data);
             curNote = null;
             RefreshNav();
@@ -992,6 +1009,7 @@ namespace StudyNotes
             var copy = new Note
             {
                 Title = curNote.Title + " (copy)", Rtf = curNote.Rtf, PlainText = curNote.PlainText, TopicId = curNote.TopicId,
+                Icon = curNote.Icon, Cover = curNote.Cover, ParentId = curNote.ParentId, FullWidth = curNote.FullWidth,
                 Comments = curNote.Comments == null ? null : curNote.Comments.Select(c => new NoteComment { Text = c.Text, Anchor = c.Anchor }).ToList(),
                 Equations = curNote.Equations == null ? null : curNote.Equations.ToList(),
                 // the copy's boxes are new cards
@@ -1068,6 +1086,9 @@ namespace StudyNotes
             bool has = n != null;
             if (has && home.Visible) home.Visible = false;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
+            banner.Visible = has; crumbs.Visible = has;
+            bool wasFull = banner.Note != null && banner.Note.FullWidth;
+            banner.Note = n;
             emptyHint.Visible = !has && !home.Visible;
             if (!has) emptyHint.Text = SplitOpen && Active == paneB ? SplitHint : EmptyText();
             editor.Folds.Clear();
@@ -1105,6 +1126,8 @@ namespace StudyNotes
             FitTables(editor);
             if (has) RestoreFolds(); else ScanHeadings();
             FindFollowsNote();
+            UpdateCrumbs();
+            if (has && n.FullWidth != wasFull) LayoutEditor();
         }
 
         void MarkDirty()
@@ -1152,7 +1175,6 @@ namespace StudyNotes
             var tags = curNote.Tags().Distinct().Select(t => "#" + t).ToList();
             var parts = new List<string>();
             var topic = s == null ? null : s.TopicOf(curNote);
-            if (s != null) parts.Add(topic != null ? s.Name + "  \u203A  " + topic.Name : s.Name);
             parts.Add("Edited " + when);
             string words = WordsText(curNote.PlainText);
             if (words != null) parts.Add(words);
@@ -1331,7 +1353,7 @@ namespace StudyNotes
                 "\n\nThe damaged file was kept in the data folder (File > Open data folder).", "Notes recovered", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
-        void RestoreFrom(string path)
+        void RestoreFrom(string path, string what = "backup")
         {
             AppData b;
             try { b = Storage.LoadFrom(path); }
@@ -1342,10 +1364,10 @@ namespace StudyNotes
             }
             string safety = Path.Combine(Storage.Folder, "before-restore-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss") + ".json");
             var answer = Msg.Show(this,
-                "Replace the notes on this PC with the backup?\n\n" +
-                "Backup: " + Summary(b) + "\n" +
+                "Replace the notes on this PC with the " + what + "?\n\n" +
+                char.ToUpper(what[0]) + what.Substring(1) + ": " + Summary(b) + "\n" +
                 "This PC: " + Summary(data) + "\n\n" +
-                "Your flashcard progress, exams, homework and study history come from the backup too. " +
+                "Your flashcard progress, exams, homework and study history come from the " + what + " too. " +
                 "Appearance settings stay as they are on this PC.\n\n" +
                 "Your current notes are saved first, so you can go back:\n" + safety,
                 "Restore", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
@@ -1416,12 +1438,16 @@ namespace StudyNotes
         void DeleteNote()
         {
             if (curNote == null) return;
-            var r = Msg.Show(this, "Move the note \"" + curNote.Title + "\" to the Trash?\n\nYou can restore it from File > Trash for " + TrashItem.Days + " days.", "Delete note",
+            var subOf = data.SubjectOf(curNote);
+            int kids = subOf == null ? 0 : subOf.ChildrenOf(curNote).Count;
+            string kidText = kids == 0 ? "" : "\n\nIts " + (kids == 1 ? "sub-page moves" : kids + " sub-pages move") + " up a level.";
+            var r = Msg.Show(this, "Move the note \"" + curNote.Title + "\" to the Trash?" + kidText + "\n\nYou can restore it from File > Trash for " + TrashItem.Days + " days.", "Delete note",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (r != DialogResult.Yes) return;
             SaveCurrent();
             var s = data.SubjectOf(curNote);
             int idx = nav.SelectedIndex;
+            LiftChildren(curNote);
             TrashNote(curNote);
             dirty = false;
             LoadNote(null);
@@ -1442,9 +1468,15 @@ namespace StudyNotes
             var from = data.SubjectOf(n);
             if (from == null || target == null) return;
             string tid = topic == null ? null : topic.Id;
-            if (from == target && n.TopicId == tid) return;
-            if (from != target) { from.Notes.Remove(n); target.Notes.Add(n); }
-            n.TopicId = tid;
+            if (from == target && n.TopicId == tid && n.ParentId == null) return;
+            var moving = new List<Note> { n };
+            moving.AddRange(from.DescendantsOf(n));
+            foreach (var m in moving)
+            {
+                if (from != target) { from.Notes.Remove(m); target.Notes.Add(m); }
+                m.TopicId = tid;
+            }
+            n.ParentId = null;
             Storage.Save(data);
             SelectNote(n);
             UpdateMeta();

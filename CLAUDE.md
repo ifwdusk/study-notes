@@ -68,6 +68,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
 | DateImport.cs | DateFinder (dates in pasted text and .ics files, guesses exam/homework and subject), DateImportDialog |
 | Fields.cs | Themed inputs: `TextField` (rounded frame for a TextBox), `NumberBox`, `PickBox` (drop-down list), `DateBox` (month popup), all on `FieldBase` |
+| PageTop.cs | 2.0 pages: `CoverArt` (gradients/colours/pictures), `CoverPicker`, `PageBanner` (cover, big icon, Add icon/Add cover on hover), `Crumbs` (path bar with star and ... menu) |
+| PageTools.cs | MainForm part: icon/cover handlers, `UpdateCrumbs`, `NewSubPage`, `NestNote`, `LiftChildren`, `OpenAncestors`, `ToggleFullWidth` |
+| Emoji.cs | `ColorEmoji` (Direct2D colour emoji into cached transparent bitmaps), `EmojiList` (searchable groups), `EmojiPicker` |
+| ExportAll.cs | Export everything: `Build` (one RichTextBox: title page, contents, subjects on new pages), `WriteDocx` (altChunk), `WritePdf` (Microsoft Print to PDF + EM_FORMATRANGE), `ToCode`/`FromCode`, `CodeImportDialog` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
 | Dialogs.cs, ExtraForms.cs | Other windows |
 
@@ -217,6 +221,21 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   The painter stores font, colours and char offset (not TOM objects, so it works across panes); with no selection it copies
   the word at the caret and paints the word clicked. Highlight cycling goes pen, the next colours, then none; it never
   changes the pen. Tested off-screen by scratch `b2test.ps1` + `b2drv.cs`; the posted-key typing tests can flake when the PC is busy.
+- **Pages (2.0 beta 1)**: `Note.Icon` (emoji), `Note.Cover` ("g:<gradient name>", "c:#RRGGBB", "p:<base64 JPEG, max 1600 px>"),
+  `Note.ParentId` (sub-page of a note in the SAME subject), `Note.Open` (sub-pages shown in the sidebar), `Note.FullWidth`.
+  `Subject.FixPages` (run by AppData.Fix) clears missing/looping parents and gives every sub-page its top page's TopicId.
+  Moving a page (`MoveNote`) takes its descendants and clears its own ParentId; `NestNote` refuses its own descendants; deleting
+  a page lifts its children one level (`LiftChildren`) before TrashNote. Sidebar: `AddPages` recursion, `Row.HasKids`/`Row.Fav`
+  (the FAVOURITES section lists `Note.Pinned`); dropping a note on a note nests it, on a subject/topic moves it to top level.
+  Each Pane has a `Crumbs` bar and a `PageBanner` above the head (fields `crumbs`/`banner` follow the active pane like `editor`);
+  the meta line no longer shows the subject path. Slash "Page" makes a sub-page and types `[[Untitled page N]]` into the parent.
+- **Colour emoji**: GDI/GDI+ (and RichEdit's GDI mode) draw emoji black and white. `ColorEmoji.Render` uses Direct2D DC render
+  target with D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT via raw vtable calls (slots listed in the file), drawn on black and on
+  white to recover alpha. Always draw emoji with `ColorEmoji.Draw`, never TextRenderer.
+- **Export everything (2.0 beta 1)**: Word = a .docx whose body is one altChunk RTF (Word converts it; Google Docs/Word Online
+  may not show altChunks). PDF = printing the same RichTextBox to "Microsoft Print to PDF" (PrintToFile, StandardPrintController);
+  page icons are left out of PDFs because the printer embeds the whole emoji font (4 MB vs 200 KB). A code is `SN1-` +
+  base64url(gzip(data.json)); importing writes it to a temp file and goes through `RestoreFrom(path, "code")`.
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -291,6 +310,13 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Write release notes to a temp file, not into the repo.
 - PowerShell 5.1 reads .ps1 files as ANSI. Keep publish.ps1 and build.ps1 ASCII-only.
 
+## 2.0 plan (agreed Dec 2026): Notion-inspired, one beta per group
+1. Pages: icons, covers, sub-pages, breadcrumbs, favourites section, full width. Plus (owner's request) export everything to
+   Word/PDF and export/import as a code. **This is 2.0 beta 1.**
+2. Block handles: hover + (opens the / menu) and a six-dot handle to drag a block; click it for Turn into, Colour, Duplicate, Delete.
+3. Databases: pages of rows (each row a page) with properties (Status, Date, Tags, Subject), viewed as Table, Board (kanban), Gallery.
+4. More blocks: toggle lists, quotes, code blocks, block colours, @mentions of dates and pages, Ctrl+Alt+1/2/3 turn-into keys.
+
 ## Release state (update after every release)
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
@@ -342,5 +368,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Always guard scripted keys and clicks this way, so they can't land in another app.
 - UI Automation can't click the flat WinForms buttons. Use keyboard input (Tab, Space, Enter) instead.
 - To test the updater, run a copy with a lower version from a temp folder. Never run it from the repo.
+- `tools/Offscreen.cs`: a C# harness that subclasses MainForm (ShowWithoutActivation, WS_EX_NOACTIVATE, at -7000,-7000), calls
+  private methods by reflection from timer steps, prints PASS/FAIL checks and PrintWindow screenshots. It sets the RichEdit
+  switch itself. Use it instead of shot.ps1 while the owner may be using the PC (shot.ps1 opens a visible window).
+- Word is installed on the owner's main PC: a .docx can be checked by opening it in a hidden Word through COM, but only when
+  no WINWORD process is running (COM may attach to the owner's Word, and Quit would close it).
 - To test version logic, compile a small console program with csc and reference
   `StudyNotes.exe`. `Updater` and `AppVersion` are public.

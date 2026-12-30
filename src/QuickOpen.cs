@@ -30,7 +30,8 @@ namespace StudyNotes
                 {
                     var note = n;
                     var t = s.TopicOf(n);
-                    list.Add(new QuickItem { Kind = QuickKind.Note, Name = n.Title, Where = t == null ? s.Name : s.Name + " › " + t.Name, When = n.Modified, Run = () => GoToNote(note) });
+                    list.Add(new QuickItem { Kind = QuickKind.Note, Name = n.Title, Icon = n.Icon, When = n.Modified, Run = () => GoToNote(note),
+                        Where = string.Join(" › ", new[] { s.Name, t == null ? null : t.Name }.Concat(s.AncestorsOf(n).Select(a => a.Title)).Where(x => x != null)) });
                 }
             list.Sort((a, b) => string.CompareOrdinal(b.When ?? "", a.When ?? ""));
             foreach (var s in data.Subjects)
@@ -96,7 +97,7 @@ namespace StudyNotes
     public sealed class QuickItem
     {
         public QuickKind Kind;
-        public string Name, Where, Keys, When;
+        public string Name, Where, Keys, When, Icon;
         public Action Run;
 
         /// How well this matches what was typed; 0 = not at all. Every word must be somewhere in the
@@ -292,7 +293,13 @@ namespace StudyNotes
                 var r = new Rectangle(0, (i - top) * RowH, Width, RowH);
                 if (i == selected) Theme.FillRound(g, new RectangleF(r.X, r.Y + 1, r.Width - 1, r.Height - 2), 6 * k, Theme.Blend(Theme.Accent, page, Theme.Dark ? 0.30 : 0.14));
                 int x = (int)(12 * k);
-                if (Theme.HasIcons)
+                if (!string.IsNullOrEmpty(it.Icon))
+                {
+                    int isz = (int)(18 * k);
+                    ColorEmoji.Draw(g, it.Icon, new Rectangle(x + (int)(1 * k), r.Y + (r.Height - isz) / 2, isz, isz));
+                    x += (int)(28 * k);
+                }
+                else if (Theme.HasIcons)
                 {
                     TextRenderer.DrawText(g, GlyphOf(it.Kind), Theme.IconFont(10f), new Rectangle(x, r.Y, (int)(20 * k), r.Height), Theme.SubText, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                     x += (int)(28 * k);

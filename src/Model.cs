@@ -26,6 +26,11 @@ namespace StudyNotes
         [DataMember] public List<string> Folded; // headings whose sections are folded, by their text; null = none (1.7)
         [DataMember] public List<string> Equations; // "picture key|latex" for each equation, so it can be edited (1.7)
         [DataMember] public List<PictureCardSet> PictureCards; // boxes over a picture's labels, each a card; null = none (1.8)
+        [DataMember] public string Icon;      // the page's emoji; null = none (2.0)
+        [DataMember] public string Cover;     // "g:<gradient>", "c:#RRGGBB" or "p:<base64 JPEG>"; null = none (2.0)
+        [DataMember] public string ParentId;  // the page this one is a sub-page of, in the same subject; null = none (2.0)
+        [DataMember] public bool Open;        // its sub-pages are shown in the sidebar (2.0)
+        [DataMember] public bool FullWidth;   // the text uses the whole width of the window (2.0)
 
         public IEnumerable<string> Tags()
         {
@@ -116,6 +121,60 @@ namespace StudyNotes
         [DataMember] public bool Collapsed;       // its notes are hidden in the sidebar
         [DataMember] public List<GradeItem> Grades; // marks for the grade tracker; null = none (1.8)
         [DataMember] public double GradeGoal;       // the final grade aimed for, percent; 0 = none (1.8)
+
+        /// The page a sub-page is in, or null.
+        public Note ParentOf(Note n)
+        {
+            if (n == null || n.ParentId == null) return null;
+            foreach (var x in Notes) if (x.Id == n.ParentId && x != n) return x;
+            return null;
+        }
+
+        /// The sub-pages directly inside a page.
+        public List<Note> ChildrenOf(Note n)
+        {
+            return Notes.Where(x => x != n && x.ParentId == n.Id).ToList();
+        }
+
+        /// Every page inside a page, at any depth.
+        public List<Note> DescendantsOf(Note n)
+        {
+            var all = new List<Note>();
+            var todo = new Queue<Note>();
+            todo.Enqueue(n);
+            while (todo.Count > 0)
+            {
+                var p = todo.Dequeue();
+                foreach (var c in ChildrenOf(p)) if (c != n && !all.Contains(c)) { all.Add(c); todo.Enqueue(c); }
+            }
+            return all;
+        }
+
+        /// The pages above a page, the top one first.
+        public List<Note> AncestorsOf(Note n)
+        {
+            var list = new List<Note>();
+            for (var p = ParentOf(n); p != null && p != n && !list.Contains(p) && list.Count <= Notes.Count; p = ParentOf(p)) list.Insert(0, p);
+            return list;
+        }
+
+        /// Clears parents that are missing or loop back, and keeps every sub-page in its top page's topic.
+        public void FixPages()
+        {
+            foreach (var n in Notes)
+            {
+                if (n.ParentId == null) continue;
+                var seen = new HashSet<Note> { n };
+                for (var p = ParentOf(n); p != null; p = ParentOf(p))
+                    if (!seen.Add(p)) { n.ParentId = null; break; }
+                if (ParentOf(n) == null) n.ParentId = null;
+            }
+            foreach (var n in Notes)
+            {
+                var a = AncestorsOf(n);
+                if (a.Count > 0) n.TopicId = a[0].TopicId;
+            }
+        }
 
         public Topic TopicOf(Note n)
         {
@@ -337,6 +396,7 @@ namespace StudyNotes
                 if (s.Notes == null) s.Notes = new List<Note>();
                 if (s.Topics == null) s.Topics = new List<Topic>();
                 foreach (var n in s.Notes) if (n.TopicId != null && s.TopicOf(n) == null) n.TopicId = null;
+                s.FixPages();
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
                 if (s.Exams == null)
                 {
@@ -549,6 +609,16 @@ namespace StudyNotes
             }
             catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
             catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
+        }
+
+        /// The data as JSON bytes, the same as data.json.
+        public static byte[] ToBytes(AppData data)
+        {
+            using (var ms = new MemoryStream())
+            {
+                Ser().WriteObject(ms, data);
+                return ms.ToArray();
+            }
         }
 
         /// Writes a backup file (the same format as data.json).

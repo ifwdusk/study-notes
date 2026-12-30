@@ -21,6 +21,8 @@ namespace StudyNotes
             public int Depth;
             public int Color;      // the subject's position, for its automatic colour
             public string Text;
+            public bool HasKids;   // a page with sub-pages (2.0)
+            public bool Fav;       // a row in the Favourites section (2.0)
             public bool Selectable { get { return Kind != Kind.Header && Kind != Kind.Empty; } }
             public override string ToString() { return Note != null ? Note.Title : Topic != null ? Topic.Name : Subject != null ? Subject.Name : Text ?? ""; }
         }
@@ -44,6 +46,8 @@ namespace StudyNotes
         public event Action AddSubject;
         public event Action<Subject, Topic> AddNote;
         public event Action<Note, Subject, Topic> NoteDropped;
+        public event Action<Note, Note> NoteNested;   // a page dropped onto another page (2.0)
+        public event Action<Note> AddSubPage;
         public event Action Changed;   // a subject or topic was opened or closed
         public event Action DeletePressed, RenamePressed;
 
@@ -80,6 +84,12 @@ namespace StudyNotes
             }
             else
             {
+                var favs = data.Subjects.SelectMany(x => x.Notes).Where(n => n.Pinned).OrderBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+                if (favs.Count > 0)
+                {
+                    Items.Add(new Row { Kind = Kind.Header, Text = "FAVOURITES", Fav = true });
+                    foreach (var n in favs) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = data.SubjectOf(n), Depth = 0, Fav = true });
+                }
                 Items.Add(new Row { Kind = Kind.Header, Text = "SUBJECTS" });
                 for (int i = 0; i < data.Subjects.Count; i++)
                 {
@@ -91,11 +101,11 @@ namespace StudyNotes
                     {
                         Items.Add(new Row { Kind = Kind.Topic, Subject = s, Topic = t, Depth = 1, Color = i });
                         if (t.Collapsed) continue;
-                        var inTopic = byTime.Where(n => n.TopicId == t.Id).ToList();
-                        foreach (var n in inTopic) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Topic = t, Depth = 2 });
+                        var inTopic = byTime.Where(n => n.TopicId == t.Id && s.ParentOf(n) == null).ToList();
+                        AddPages(s, t, inTopic, byTime, 2, new HashSet<Note>());
                         if (inTopic.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes in this topic yet", Depth = 2 });
                     }
-                    foreach (var n in byTime.Where(n => s.TopicOf(n) == null)) Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Depth = 1 });
+                    AddPages(s, null, byTime.Where(n => s.TopicOf(n) == null && s.ParentOf(n) == null).ToList(), byTime, 1, new HashSet<Note>());
                     if (s.Notes.Count == 0 && s.Topics.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "No notes yet", Depth = 1 });
                 }
                 if (data.Subjects.Count == 0) Items.Add(new Row { Kind = Kind.Empty, Text = "Add a subject with +", Depth = 0 });
@@ -110,12 +120,24 @@ namespace StudyNotes
             hover = -1;
         }
 
+        /// Adds page rows, each followed by its sub-pages when it's open.
+        void AddPages(Subject s, Topic t, List<Note> pages, List<Note> byTime, int depth, HashSet<Note> seen)
+        {
+            foreach (var n in pages)
+            {
+                if (!seen.Add(n)) continue;
+                var kids = byTime.Where(x => x.ParentId == n.Id && x != n).ToList();
+                Items.Add(new Row { Kind = Kind.Note, Note = n, Subject = s, Topic = t, Depth = depth, HasKids = kids.Count > 0 });
+                if (n.Open && kids.Count > 0) AddPages(s, t, kids, byTime, depth + 1, seen);
+            }
+        }
+
         int IndexOf(Row r)
         {
             for (int i = 0; i < Items.Count; i++)
             {
                 var x = (Row)Items[i];
-                if (x.Kind != r.Kind) continue;
+                if (x.Kind != r.Kind || x.Fav != r.Fav) continue;
                 if (x.Kind == Kind.Home || x.Note != null && x.Note == r.Note || x.Note == null && x.Topic != null && x.Topic == r.Topic
                     || x.Kind == Kind.Subject && x.Subject == r.Subject) return i;
             }
@@ -138,7 +160,13 @@ namespace StudyNotes
         }
 
         public void ShowHome() { Quiet(Find(r => r.Kind == Kind.Home)); }
-        public void ShowNote(Note n) { int i = Find(r => r.Note == n); Quiet(i); if (i >= 0) EnsureVisible(i); }
+        public void ShowNote(Note n)
+        {
+            int i = Find(r => r.Note == n && !r.Fav);
+            if (i < 0) i = Find(r => r.Note == n);
+            Quiet(i);
+            if (i >= 0) EnsureVisible(i);
+        }
         public void ShowSubject(Subject s) { int i = Find(r => r.Kind == Kind.Subject && r.Subject == s); Quiet(i); if (i >= 0) EnsureVisible(i); }
         public void ShowTopic(Topic t) { int i = Find(r => r.Kind == Kind.Topic && r.Topic == t); Quiet(i); if (i >= 0) EnsureVisible(i); }
 
@@ -213,15 +241,27 @@ namespace StudyNotes
         {
             var b = GetItemRectangle(i);
             int x = b.Left + Px(10 + 16 * r.Depth);
+            if (r.Kind == Kind.Note)
+            {
+                // a page's chevron sits beside its title line
+                int h = Previews && NoteTitle != null ? NoteTitle.Height + Px(8) : b.Height;
+                int top = Previews && NoteTitle != null && NotePreview != null ? b.Top + (b.Height - NoteTitle.Height - NotePreview.Height - Px(3)) / 2 - Px(4) : b.Top;
+                return new Rectangle(x, top, Px(20), h);
+            }
             return new Rectangle(x, b.Top, Px(20), b.Height);
         }
 
-        bool HasPlus(Row r) { return r.Kind == Kind.Header && results == null || r.Kind == Kind.Subject || r.Kind == Kind.Topic; }
+        bool HasPlus(Row r)
+        {
+            return r.Kind == Kind.Header && results == null && !r.Fav || r.Kind == Kind.Subject || r.Kind == Kind.Topic
+                || r.Kind == Kind.Note && results == null && !r.Fav;
+        }
 
         public void Toggle(Row r)
         {
             if (r.Kind == Kind.Subject) r.Subject.Collapsed = !r.Subject.Collapsed;
             else if (r.Kind == Kind.Topic) r.Topic.Collapsed = !r.Topic.Collapsed;
+            else if (r.Kind == Kind.Note && r.HasKids && !r.Fav) r.Note.Open = !r.Note.Open;
             else return;
             Rebuild(data, results);
             if (Changed != null) Changed();
@@ -246,6 +286,7 @@ namespace StudyNotes
             if (HasPlus(r) && PlusRect(i).Contains(p) && (r.Kind == Kind.Header || i == hover))
             {
                 if (r.Kind == Kind.Header) { if (AddSubject != null) AddSubject(); }
+                else if (r.Kind == Kind.Note) { if (AddSubPage != null) AddSubPage(r.Note); }
                 else if (AddNote != null) AddNote(r.Subject, r.Topic);
                 return true;
             }
@@ -264,6 +305,11 @@ namespace StudyNotes
                 Toggle(r);
                 i = r.Kind == Kind.Subject ? Find(x => x.Kind == Kind.Subject && x.Subject == r.Subject) : Find(x => x.Kind == Kind.Topic && x.Topic == r.Topic);
                 if (i >= 0) SelectedIndex = i;
+                return true;
+            }
+            if (r.Kind == Kind.Note && r.HasKids && !r.Fav && ChevronRect(r, i).Contains(p))
+            {
+                Toggle(r);
                 return true;
             }
             if (r.Kind == Kind.Note) { dragNote = r.Note; dragFrom = p; }
@@ -323,8 +369,9 @@ namespace StudyNotes
             if (r != null && (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right))
             {
                 bool open = e.KeyCode == Keys.Right;
-                bool isOpen = r.Kind == Kind.Subject ? !r.Subject.Collapsed : r.Kind == Kind.Topic ? !r.Topic.Collapsed : false;
-                if ((r.Kind == Kind.Subject || r.Kind == Kind.Topic) && open != isOpen) Toggle(r);
+                bool isOpen = r.Kind == Kind.Subject ? !r.Subject.Collapsed : r.Kind == Kind.Topic ? !r.Topic.Collapsed : r.Kind == Kind.Note && r.Note.Open;
+                bool folder = r.Kind == Kind.Subject || r.Kind == Kind.Topic || r.Kind == Kind.Note && r.HasKids && !r.Fav;
+                if (folder && open != isOpen) Toggle(r);
                 else if (!open && r.Depth > 0)
                 {
                     // go up to the topic or subject this row is in
@@ -359,6 +406,11 @@ namespace StudyNotes
             int i = IndexFromPoint(p);
             if (i < 0 || i >= Items.Count || !GetItemRectangle(i).Contains(p)) return -1;
             var r = (Row)Items[i];
+            var dragged = e.Data.GetData(typeof(Note)) as Note;
+            if (r.Kind == Kind.Note && !r.Fav && results == null && dragged != null && r.Note != dragged && r.Subject != null
+                && !r.Subject.DescendantsOf(dragged).Contains(r.Note) && data.SubjectOf(dragged) != null
+                && !data.SubjectOf(dragged).DescendantsOf(dragged).Contains(r.Note))
+                return i;   // onto a page: it becomes a sub-page
             if (r.Kind == Kind.Note && r.Subject != null) i = Find(x => x.Kind == (r.Topic != null ? Kind.Topic : Kind.Subject) && (r.Topic != null ? x.Topic == r.Topic : x.Subject == r.Subject));
             if (i < 0) return -1;
             r = (Row)Items[i];
@@ -388,6 +440,7 @@ namespace StudyNotes
             var n = e.Data.GetData(typeof(Note)) as Note;
             if (i < 0 || n == null) return;
             var r = (Row)Items[i];
+            if (r.Kind == Kind.Note) { if (NoteNested != null) NoteNested(n, r.Note); return; }
             if (NoteDropped != null) NoteDropped(n, r.Subject, r.Topic);
         }
 
@@ -447,7 +500,7 @@ namespace StudyNotes
                 {
                     using (var p = new Pen(Theme.Border)) g.DrawLine(p, b.Left + 14 * k, b.Top + 3 * k, b.Right - 14 * k, b.Top + 3 * k);
                     TextRenderer.DrawText(g, r.Text, Theme.PaintFont(8.25f, FontStyle.Bold), new Rectangle(b.Left + (int)(14 * k), b.Top + (int)(4 * k), b.Width, b.Height - (int)(4 * k)), Theme.SubText, back, flags);
-                    if (results == null) DrawPlus(g, e.Index, back, true);
+                    if (results == null && !r.Fav) DrawPlus(g, e.Index, back, true);
                     break;
                 }
                 case Kind.Subject:
@@ -493,8 +546,15 @@ namespace StudyNotes
                     break;
                 }
                 case Kind.Note:
-                    DrawNote(g, r, b, indent, back, k);
+                {
+                    int nx = indent;
+                    if (!r.Fav && results == null) nx += (int)(10 * k);   // room for a sub-page chevron
+                    int keepRight = b.Right;
+                    if (r.HasKids && !r.Fav) DrawChevron(g, ChevronRect(r, e.Index), r.Note.Open);
+                    if (e.Index == hover && HasPlus(r)) { DrawPlus(g, e.Index, back, false); b.Width = PlusRect(e.Index).Left + (int)(12 * k) - b.Left; }
+                    DrawNote(g, r, b, nx, back, k);
                     break;
+                }
                 default:
                     TextRenderer.DrawText(g, r.Text, Small, new Rectangle(b.Left + indent + (int)(6 * k), b.Top, b.Width - indent, b.Height), Theme.SubText, back, flags);
                     break;
@@ -509,7 +569,16 @@ namespace StudyNotes
             if (results != null && r.Subject != null) when = r.Subject.Name + "  ·  " + when;
             int x = b.Left + indent + (int)(4 * k), w = b.Right - (int)(16 * k) - x;
             var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            string title = (n.Pinned ? "★ " : "") + n.Title;
+            string title = n.Title;
+            if (!string.IsNullOrEmpty(n.Icon))
+            {
+                // the page icon, beside the title line
+                int isz = (int)(NoteTitle.Height * 1.05f);
+                int iy = Previews ? b.Top + (b.Height - NoteTitle.Height - NotePreview.Height - (int)(3 * k)) / 2 + (NoteTitle.Height - isz) / 2 : b.Top + (b.Height - isz) / 2;
+                ColorEmoji.Draw(g, n.Icon, new Rectangle(x, iy, isz, isz));
+                x += isz + (int)(6 * k);
+                w -= isz + (int)(6 * k);
+            }
             if (n.PinTop)
             {
                 // a small pin in front of notes pinned to the top

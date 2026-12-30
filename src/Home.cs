@@ -417,7 +417,7 @@ namespace StudyNotes
                 DateTime m;
                 string when = DateTime.TryParse(n.Modified, out m) ? (m.Date == DateTime.Today ? m.ToString("h:mm tt") : m.ToString("d MMM")) : "";
                 var note = n;
-                c.Item(n.Title, (s != null ? s.Name + "  ·  " : "") + when, s == null ? Theme.SubText : Theme.SubjectColor(s, Data.Subjects.IndexOf(s)), () => host.OpenNote(note));
+                c.Item(n.Title, (s != null ? s.Name + "  ·  " : "") + when, s == null ? Theme.SubText : Theme.SubjectColor(s, Data.Subjects.IndexOf(s)), () => host.OpenNote(note), null, n.Icon);
             }
         }
 
@@ -639,9 +639,9 @@ namespace StudyNotes
                 Add(l, sz.Height + Px(2));
             }
 
-            public void Item(string text, string sub, Color dot, Action click, Color? subColor = null)
+            public void Item(string text, string sub, Color dot, Action click, Color? subColor = null, string icon = null)
             {
-                Add(new HomeItem { Text = text, Sub = sub, Dot = dot, SubColor = subColor ?? Theme.SubText, Click2 = click }, Px(34));
+                Add(new HomeItem { Text = text, Sub = sub, Dot = dot, SubColor = subColor ?? Theme.SubText, Click2 = click, Icon = icon }, Px(34));
             }
 
             public void Buttons(Tuple<string, string, bool>[] specs, Action<string> click)
@@ -774,7 +774,7 @@ namespace StudyNotes
         /// A clickable row: a coloured dot, the text, and a note on the right.
         sealed class HomeItem : Control, IThemed
         {
-            public string Sub;
+            public string Sub, Icon;
             public Color Dot, SubColor;
             public Action Click2;
             bool hover;
@@ -801,9 +801,17 @@ namespace StudyNotes
                 Color back = bg;
                 if (hover) { back = Theme.HoverOn(bg); Theme.FillRound(g, new RectangleF(0, 0, Width, Height), 6 * k, back); }
                 float d = 8 * k;
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (var b = new SolidBrush(Dot)) g.FillEllipse(b, 8 * k, (Height - d) / 2f, d, d);
-                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                if (!string.IsNullOrEmpty(Icon))
+                {
+                    int isz = (int)(18 * k);
+                    ColorEmoji.Draw(g, Icon, new Rectangle((int)(3 * k), (Height - isz) / 2, isz, isz));
+                }
+                else
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using (var b = new SolidBrush(Dot)) g.FillEllipse(b, 8 * k, (Height - d) / 2f, d, d);
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
+                }
                 var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
                 int right = Width - (int)(8 * k);
                 if (!string.IsNullOrEmpty(Sub))
