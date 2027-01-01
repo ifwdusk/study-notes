@@ -79,6 +79,9 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
 | Welcome.cs | MainForm part: `Step` (splash text), `Reveal` (fade in after load), `AfterReveal`, `RunWelcome`, `FinishWelcome` |
 | ExportAll.cs | Export everything: `Build` (one RichTextBox: title page, contents, subjects on new pages), `WriteDocx` (altChunk), `WritePdf` (Microsoft Print to PDF + EM_FORMATRANGE), `ToCode`/`FromCode`, `CodeImportDialog` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
+| Database.cs | Databases (2.0 beta 5): `Db` (property kinds, `New`, `Fix`, values, `Text`/`AllText`, `Shown` = filter + sort, board `Columns`/`SetGroup`), `DbPaint` (pills, values), `DbEdit` (edit a cell in place or through a small menu) |
+| DatabaseView.cs | `DatabaseView` (the painted Table/Board/Gallery with view tabs, Filter, Sort, Properties, + New; hit list `hits`) and `PropsPanel` (a row's properties under its title) |
+| DatabasePage.cs | MainForm part: `CreateDatabaseParts`, `ShowDatabaseParts`, `AddDatabaseRow`, `DeleteRow`, `NewDatabase`/`NewDatabaseHere`, `TrashDatabaseRows`/`RestoreDatabaseRows`, `DatabaseMeta` |
 | Dialogs.cs, ExtraForms.cs | Other windows |
 
 ## Rules that are easy to break
@@ -280,6 +283,14 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
   30 days old and .tmp leftovers, never after a load that fell back (`LoadProblem`). Reset deletes notes\ too. An empty note has
   Rtf null and no file. Going back to 1.9 on the same folder shows notes that weren't edited there as plain text (their files stay).
   Tested by `tools/StorageTest.cs` (32 checks, incl. timing: 57 MB data.json -> 100 KB, load 208 -> 3 ms, save 129 -> 27 ms).
+- **Databases (2.0 beta 5)**: a database is a note with `Note.Database` (`DbInfo`: Props, Views, ViewId); its rows are its sub-pages
+  (ParentId = the database) and keep their values in `Note.Values` (`DbValue` per PropId: Text, Number, Check, Date yyyy-MM-dd,
+  Options = option ids; a subject value is the subject id in Text). The Name column is the row's title (`Db.Title`). Kinds: text, number,
+  check, date, status, tags, subject; `DbOption.Color` 0 = grey, else a HighlightNames index + 1. Views: table/board/gallery with Sort,
+  Desc, Filter + FilterValue (date filters past/today/week/some/none), Group (board), Hidden and Widths ("propId:px"). `Db.Fix` runs from
+  AppData.Fix. Each Pane has `Db` (shown instead of the editor for a database) and `Props` (docked under the head for a row). Deleting a
+  database trashes its rows too; restoring it brings them back (`RestoreItem`). Row properties are part of search (`SearchText`).
+  Tested off-screen by `tools/DatabaseTest.cs` (26 checks); the view's hit list only fills once it has painted (take a shot first).
 - **Search (2.0 beta 4)**: sidebar results put title matches first and show `NavTree.Snippet` (text around the first match) with
   the words bold (`Segments`, `NavTree.SearchWords`); lowercased text is cached per note by string reference (`SearchText`).
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
@@ -370,7 +381,7 @@ The owner said items don't each need their own beta: bundle several into one bet
 - [x] **2.0 beta 4: Storage that scales** (released 1 Jan 2027): each note in its own file plus an index; automatic conversion on
   the first start, keeping the old data.json untouched; backups and codes stay one file. Instant full-text search with the matching
   text shown; faster start-up. Riskiest item: test convert-and-restore on a copy of a large notebook.
-- [ ] **2.0 beta 5: Databases** (2.0 plan group 3)
+- [x] **2.0 beta 5: Databases** (2.0 plan group 3; released 1 Jan 2027. The small edit menus were never clicked, only the logic)
   - A database is a page whose content is rows; each row is its own page (opens like a note, can hold text, cards, sub-pages).
   - Properties per database: Status (options with colours), Date, Tags (multi-select), Subject, plus text, number and checkbox.
     Add, rename, reorder, hide and delete properties; Status/Tags options are editable.
@@ -408,17 +419,18 @@ The owner said items don't each need their own beta: bundle several into one bet
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
   Same code as beta 2. v1.8 before it had find/replace, quick open, daily backups, links, picture cards and grades.
-- Latest beta: **v2.0-beta.4** (1 Jan 2027): each note's text in its own file (notes\<id>.rtf), automatic conversion with
-  data-before-2.0.json kept, search results showing the matching text. README links to it. Tested with tools/StorageTest.cs (32)
-  and tools/Offscreen.cs (now 21 with storage and search checks); nothing clicked by hand.
-  Next: 2.0 beta 5 = databases, bundled with more blocks if they fit.
+- Latest beta: **v2.0-beta.5** (1 Jan 2027): databases (Table/Board/Gallery views, properties, rows as pages, row properties in
+  search and Export everything). README links to it. Tested with tools/DatabaseTest.cs (26), StorageTest (32) and Offscreen (18);
+  nothing clicked by hand. Next: 2.0 beta 6 = more blocks.
+- v2.0-beta.4 (1 Jan 2027): each note's text in its own file (notes\<id>.rtf), automatic conversion with
+  data-before-2.0.json kept, search results showing the matching text.
 - v2.0-beta.3 (1 Jan 2027): block handles (+ and six-dot grip beside each note line), Home blocks (text, heading, sticky,
   to-do, links, picture, countdown, divider) and dragging Home cards anywhere, and File > Reset Study Notes.
   v2.0-beta.2 before it: loading screen and busy covers, new first-run welcome, speed work. v2.0-beta.1: pages, export everything, codes.
 - 2.0 beta 3 was tested off-screen (block harness 26 checks, Home/reset harness 21, Offscreen 13, welcome 10); nothing clicked by hand.
   The picture block (file picker) was not exercised. Its release commit message came out as "...beta 3nCo-Authored-By...": when calling
   publish.ps1 from bash, don't put a PowerShell backtick-n in -CommitMessage (bash runs it as command substitution).
-- Program.cs currently says 2.0.0-beta.4.
+- Program.cs currently says 2.0.0-beta.5.
 - 2.0 beta 2 was tested off-screen (tools/Offscreen.cs 13 checks, a welcome harness 10 checks, a timing harness); nothing clicked by hand.
 - 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.
 - Read aloud was dropped by the owner (Dec 2026).

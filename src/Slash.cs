@@ -43,6 +43,7 @@ namespace StudyNotes
                 c("Comment", "A small note under the line", "", "note remark", AddComment),
                 c("Link to a note", "Or type [[ and the note's name", "\uE71B", "link connect page wiki backlink note", InsertLinkFromMenu),
                 c("Page", "A sub-page inside this one", "\uE8A5", "page subpage sub child nested new", () => NewSubPage(curNote, true)),
+                c("Database", "Rows with properties, as a table, board or gallery", "\uE80A", "database table board kanban gallery tracker homework list rows", NewDatabaseHere),
             };
             return slashAll;
         }

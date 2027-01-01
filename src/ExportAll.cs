@@ -101,6 +101,19 @@ namespace StudyNotes
                         path.AddRange(s.AncestorsOf(n).Select(a => a.Title));
                         add(Para(Title(n), kv.Value == 0 ? 40 : 34, true, ink, 360, 40));
                         add(Para(string.Join("  ›  ", path), 18, false, grey, 0, 160));
+                        // a database row's properties (2.0 beta 5), one line each, before its text
+                        var owner = Db.DatabaseOf(s, n);
+                        if (owner != null)
+                        {
+                            foreach (var p in owner.Database.Props)
+                            {
+                                string v = Db.Text(data, p, n);
+                                if (!string.IsNullOrEmpty(v)) add(Para(p.Name + ":  " + v, 20, false, ink, 0, 20));
+                            }
+                            add(Para("", 10, false, ink, 0, 100));
+                        }
+                        else if (n.Database != null)
+                            add(Para("Database with " + Db.Rows(s, n).Count + " rows (each row follows as its own page)", 20, false, grey, 0, 160));
                         string body = n.Rtf;
                         if (!string.IsNullOrEmpty(body)) { try { add(body); } catch { add(Para(n.PlainText, 22, false, ink)); } }
                         else if (!string.IsNullOrEmpty(n.PlainText)) add(Para(n.PlainText, 22, false, ink));

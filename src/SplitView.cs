@@ -22,6 +22,8 @@ namespace StudyNotes
             public Note Note;
             public PageBanner Banner;
             public Crumbs Crumbs;
+            public DatabaseView Db;     // shown instead of the editor for a database page (2.0 beta 5)
+            public PropsPanel Props;    // a database row's properties, under its title
         }
 
         Pane paneA, paneB;
@@ -118,8 +120,11 @@ namespace StudyNotes
             p.Head.Controls.Add(p.Gap);
             p.Head.Controls.Add(p.Meta);
             p.Head.Controls.Add(p.Title);
+            CreateDatabaseParts(p);
             p.Host.Controls.Add(ed);
+            p.Host.Controls.Add(p.Db);
             p.Host.Controls.Add(p.Empty);
+            p.Host.Controls.Add(p.Props);   // docks under the title
             p.Host.Controls.Add(p.Head);
             p.Banner = new PageBanner();
             p.Crumbs = new Crumbs();
@@ -142,6 +147,8 @@ namespace StudyNotes
             emptyHint = p.Empty;
             banner = p.Banner;
             crumbs = p.Crumbs;
+            dbView = p.Db;
+            propsPanel = p.Props;
         }
 
         /// Makes a pane the one that commands work on.
@@ -233,6 +240,7 @@ namespace StudyNotes
         void ShowEmpty(Pane p)
         {
             p.Editor.Visible = p.Title.Visible = p.Meta.Visible = p.Head.Visible = p.Banner.Visible = p.Crumbs.Visible = false;
+            p.Db.Visible = p.Props.Visible = false;
             p.Empty.Visible = true;
             p.Empty.Text = p == paneB ? SplitHint : EmptyText();
         }
@@ -305,6 +313,8 @@ namespace StudyNotes
             int side = Math.Max(min, (width - MaxColumn(width, NoteOf(p))) / 2);
             p.Editor.Side = side;
             p.Banner.Side = side;
+            p.Db.Side = side;
+            p.Props.Side = side;
             p.Crumbs.RightReserve = p.Close != null && SplitOpen ? (int)(34 * k) : 0;
             p.Head.Padding = new Padding(side, 0, side + (p.Close != null && SplitOpen ? (int)(24 * k) : 0), 0);
             p.Head.Height = p.Title.PreferredHeight + p.Meta.Height + p.Gap.Height;

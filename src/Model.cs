@@ -63,6 +63,8 @@ namespace StudyNotes
         [DataMember] public string ParentId;  // the page this one is a sub-page of, in the same subject; null = none (2.0)
         [DataMember] public bool Open;        // its sub-pages are shown in the sidebar (2.0)
         [DataMember] public bool FullWidth;   // the text uses the whole width of the window (2.0)
+        [DataMember] public DbInfo Database;  // set = this page is a database; its rows are its sub-pages (2.0 beta 5)
+        [DataMember] public List<DbValue> Values; // a database row's property values; null = none (2.0 beta 5)
 
         public IEnumerable<string> Tags()
         {
@@ -403,6 +405,58 @@ namespace StudyNotes
         public static string NewId() { return "block-" + Guid.NewGuid().ToString("N").Substring(0, 8); }
     }
 
+    /// A database (2.0 beta 5): the page's properties and saved views. Its rows are the page's sub-pages.
+    [DataContract]
+    public class DbInfo
+    {
+        [DataMember] public List<DbProp> Props = new List<DbProp>();
+        [DataMember] public List<DbView> Views = new List<DbView>();
+        [DataMember] public string ViewId;   // the view shown last
+    }
+
+    [DataContract]
+    public class DbProp
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N").Substring(0, 10);
+        [DataMember] public string Name;
+        [DataMember] public string Kind;     // text, number, check, date, status, tags, subject
+        [DataMember] public List<DbOption> Options;  // status and tags
+    }
+
+    [DataContract]
+    public class DbOption
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N").Substring(0, 10);
+        [DataMember] public string Name;
+        [DataMember] public int Color;       // a HighlightNames index + 1; 0 = grey
+    }
+
+    [DataContract]
+    public class DbView
+    {
+        [DataMember] public string Id = Guid.NewGuid().ToString("N").Substring(0, 10);
+        [DataMember] public string Name;
+        [DataMember] public string Kind;     // table, board, gallery
+        [DataMember] public string Sort;     // a property id ("title" = the name); null = the rows' own order
+        [DataMember] public bool Desc;
+        [DataMember] public string Filter;   // a property id; null = all rows
+        [DataMember] public string FilterValue;
+        [DataMember] public string Group;    // board: the property its columns come from
+        [DataMember] public List<string> Hidden;   // property ids not shown in this view
+        [DataMember] public List<string> Widths;   // table: "propId:width" at 96 dpi
+    }
+
+    [DataContract]
+    public class DbValue
+    {
+        [DataMember] public string PropId;
+        [DataMember] public string Text;     // text; subject: the subject's id
+        [DataMember] public double? Number;
+        [DataMember] public bool Check;
+        [DataMember] public string Date;     // yyyy-MM-dd
+        [DataMember] public List<string> Options;  // status (one) and tags: option ids
+    }
+
     [DataContract]
     public class HomeTodo
     {
@@ -459,6 +513,7 @@ namespace StudyNotes
                 if (s.Topics == null) s.Topics = new List<Topic>();
                 foreach (var n in s.Notes) if (n.TopicId != null && s.TopicOf(n) == null) n.TopicId = null;
                 s.FixPages();
+                foreach (var n in s.Notes) if (n.Database != null) Db.Fix(n.Database);
                 Settings.Onboarded = true;   // anyone with subjects is past the welcome
                 if (string.IsNullOrEmpty(s.Id)) s.Id = Guid.NewGuid().ToString("N");
                 if (s.Exams == null)

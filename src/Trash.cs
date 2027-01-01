@@ -185,6 +185,7 @@ namespace StudyNotes
             }
             s.Notes.Add(t.Note);
             s.Collapsed = false;
+            if (t.Note.Database != null) RestoreDatabaseRows(t.Note);
             return t.Note;
         }
 

@@ -105,6 +105,10 @@ namespace StudyNotes
                 mi.Click += (s, e) => AddBlock(kind);
                 addMenu.Items.Add(mi);
             }
+            addMenu.Items.Add(new ToolStripSeparator());
+            var dbItem = new ToolStripMenuItem("Database") { ToolTipText = "A new page of rows: a table, board or gallery" };
+            dbItem.Click += (s, e) => host.Command("newdatabase");
+            addMenu.Items.Add(dbItem);
             var hidden = Names.Keys.Where(id => !Widgets().Any(x => Id(x) == id)).ToList();
             if (hidden.Count > 0)
             {

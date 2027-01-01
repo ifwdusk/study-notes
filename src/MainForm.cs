@@ -137,6 +137,7 @@ namespace StudyNotes
             {
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
+                Item("New database", Keys.None, () => NewDatabase(curSubject, curTopic, null)),
                 quickItem = Item("Quick open...", Keys.Control | Keys.P, QuickOpen),
                 Item("Back to the last note", Keys.Alt | Keys.Left, LinkBack),
                 TemplateMenu("New note from template"),
@@ -461,6 +462,7 @@ namespace StudyNotes
             subjectMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("New note in this subject", Keys.None, () => { curTopic = null; NewNote(); }),
+                Item("New database in this subject", Keys.None, () => NewDatabase(curSubject, null, null)),
                 TemplateMenu("New note from template"),
                 Item("New topic...", Keys.None, () => NewTopic()),
                 new ToolStripSeparator(),
@@ -484,6 +486,7 @@ namespace StudyNotes
             topicMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("New note in this topic", Keys.None, NewNote),
+                Item("New database in this topic", Keys.None, () => NewDatabase(curSubject, curTopic, null)),
                 TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
                 Item("Rename topic...", Keys.None, RenameTopic, "F2"),
@@ -513,6 +516,7 @@ namespace StudyNotes
                 Item("Duplicate", Keys.None, DuplicateNote),
                 Item("Copy link to this note", Keys.None, CopyLinkToNote),
                 Item("Add sub-page", Keys.None, () => NewSubPage(curNote, false)),
+                Item("Add database inside", Keys.None, () => NewDatabase(null, null, curNote)),
                 new ToolStripSeparator(),
                 icon,
                 cover,
@@ -763,15 +767,16 @@ namespace StudyNotes
         }
 
         // Lowercased title and text of each note, made once per change rather than for every note at every key.
-        sealed class SearchEntry { public string Title, Plain, Low; }
+        sealed class SearchEntry { public string Title, Plain, Extra, Low; }
         readonly Dictionary<Note, SearchEntry> searchCache = new Dictionary<Note, SearchEntry>();
 
         string SearchText(Note n)
         {
             SearchEntry c;
-            if (searchCache.TryGetValue(n, out c) && ReferenceEquals(c.Title, n.Title) && ReferenceEquals(c.Plain, n.PlainText)) return c.Low;
+            string extra = n.Values != null && n.Values.Count > 0 ? Db.AllText(data, n) : "";   // a database row's properties
+            if (searchCache.TryGetValue(n, out c) && ReferenceEquals(c.Title, n.Title) && ReferenceEquals(c.Plain, n.PlainText) && c.Extra == extra) return c.Low;
             if (searchCache.Count > 5000) searchCache.Clear();
-            c = new SearchEntry { Title = n.Title, Plain = n.PlainText, Low = (n.Title + "\n" + n.PlainText).ToLowerInvariant() };
+            c = new SearchEntry { Title = n.Title, Plain = n.PlainText, Extra = extra, Low = (n.Title + "\n" + n.PlainText + "\n" + extra).ToLowerInvariant() };
             searchCache[n] = c;
             return c.Low;
         }
@@ -1082,6 +1087,7 @@ namespace StudyNotes
             {
                 case "newnote": NewNote(); break;
                 case "newsubject": NewSubject(); break;
+                case "newdatabase": NewDatabase(null, null, null); break;
                 case "review": Pages.Toggle(typeof(ReviewForm), () => OpenReview(null)); break;
                 case "quiz": Pages.Toggle(typeof(QuizForm), () => OpenQuiz(null)); break;
                 case "calendar": Pages.Toggle(typeof(CalendarForm), OpenCalendar); break;
@@ -1119,6 +1125,7 @@ namespace StudyNotes
             if (has && home.Visible) home.Visible = false;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
             banner.Visible = has; crumbs.Visible = has;
+            ShowDatabaseParts(n);
             bool wasFull = banner.Note != null && banner.Note.FullWidth;
             banner.Note = n;
             emptyHint.Visible = !has && !home.Visible;
@@ -1200,6 +1207,7 @@ namespace StudyNotes
         void UpdateMeta()
         {
             if (curNote == null) return;
+            if (curNote.Database != null) { metaLabel.Text = DatabaseMeta(curNote); UpdateBacklinks(); return; }
             DateTime m;
             string when = DateTime.TryParse(curNote.Modified, out m) ? m.ToString("ddd d MMM yyyy, h:mm tt") : "";
             var s = data.SubjectOf(curNote);
@@ -1482,12 +1490,14 @@ namespace StudyNotes
             var subOf = data.SubjectOf(curNote);
             int kids = subOf == null ? 0 : subOf.ChildrenOf(curNote).Count;
             string kidText = kids == 0 ? "" : "\n\nIts " + (kids == 1 ? "sub-page moves" : kids + " sub-pages move") + " up a level.";
+            if (curNote.Database != null) kidText = kids == 0 ? "" : "\n\nIts " + (kids == 1 ? "row goes" : kids + " rows go") + " to the Trash with it.";
             var r = Msg.Show(this, "Move the note \"" + curNote.Title + "\" to the Trash?" + kidText + "\n\nYou can restore it from File > Trash for " + TrashItem.Days + " days.", "Delete note",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (r != DialogResult.Yes) return;
             SaveCurrent();
             var s = data.SubjectOf(curNote);
             int idx = nav.SelectedIndex;
+            if (curNote.Database != null) TrashDatabaseRows(curNote);
             LiftChildren(curNote);
             TrashNote(curNote);
             dirty = false;
