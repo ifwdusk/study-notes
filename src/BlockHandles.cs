@@ -388,6 +388,9 @@ namespace StudyNotes
                 turn.DropDownItems.Add(item("Heading 3", () => TurnInto(b, 3)));
                 turn.DropDownItems.Add(item("Bullet list", () => TurnInto(b, 4)));
                 turn.DropDownItems.Add(item("Checklist", () => TurnInto(b, 5)));
+                turn.DropDownItems.Add(item("Toggle list", () => TurnInto(b, 7)));
+                turn.DropDownItems.Add(item("Quote", () => TurnInto(b, 6)));
+                turn.DropDownItems.Add(item("Code block", () => TurnInto(b, 8)));
                 menu.Items.Add(turn);
                 var colour = new ToolStripMenuItem("Text colour");
                 colour.DropDownItems.Add(item("Default", () => ColourBlock(b, false, -1)));
@@ -411,9 +414,29 @@ namespace StudyNotes
             menu.Show(editor, at);
         }
 
+        /// kind: 0 text, 1-3 headings, 4 bullet, 5 checklist, 6 quote, 7 toggle, 8 code block.
         void TurnInto(BlockSpan b, int kind)
         {
+            if (kind == 6 || kind == 8) { LineIntoBox(b, kind == 8); return; }
             string t = editor.Raw;
+            if (b.Start < t.Length && t[b.Start] == ToggleGlyph && kind != 7)
+            {
+                // leaving a toggle: its arrow goes
+                int n = b.Start + 1 < t.Length && t[b.Start + 1] == ' ' ? 2 : 1;
+                editor.BeginStep();
+                editor.ReplaceRange(b.Start, n, "");
+                editor.EndStep();
+                b.End -= n;
+                t = editor.Raw;
+            }
+            if (kind == 7)
+            {
+                editor.Select(b.Start, 0);
+                if (b.Start < t.Length && IsBox(t[b.Start])) { int n = b.Start + 1 < t.Length && t[b.Start + 1] == ' ' ? 2 : 1; editor.BeginStep(); editor.ReplaceRange(b.Start, n, ""); editor.EndStep(); }
+                editor.SelectionBullet = false;
+                InsertToggle();
+                return;
+            }
             editor.BeginStep();
             try
             {

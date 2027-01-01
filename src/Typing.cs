@@ -255,6 +255,26 @@ namespace StudyNotes
                 MarkDirty();
                 return true;
             }
+            if (head == ">")
+            {
+                // "> " makes a toggle (as in Notion)
+                editor.BeginStep();
+                editor.ReplaceRange(ls, 1, MainForm.ToggleGlyph + " ");
+                editor.EndStep();
+                editor.Select(ls + 2, 0);
+                MarkDirty();
+                ScheduleHeadingScan();
+                return true;
+            }
+            if (head == "```")
+            {
+                editor.BeginStep();
+                editor.ReplaceRange(ls, 3, "");
+                editor.Select(ls, 0);
+                InsertCodeBlock();
+                editor.EndStep();
+                return true;
+            }
             if (head == "[]" || head == "[ ]" || head == "[x]" || head == "[X]")
             {
                 bool ticked = head.IndexOf('x') >= 0 || head.IndexOf('X') >= 0;

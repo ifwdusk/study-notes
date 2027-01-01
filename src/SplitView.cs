@@ -108,12 +108,13 @@ namespace StudyNotes
             };
             ed.DragDrop += (s, e) => { Activate(p); EditorDragDrop(s, e); };
             ed.MouseLeave += (s, e) => { if (ed == editor) { if (!gripDown) { ClearCommentShade(); ClearHandle(); } SetFoldHover(-1); } };
-            ed.VScroll += (s, e) => { if (ed == editor) { if (!blockDrag) { ClearHandle(); ClearCommentShade(); } CloseSlash(); if (outline != null) outline.SyncCurrent(); } };
-            ed.SelectionChanged += (s, e) => { if (ed == editor && !loading) { SlashCaretMoved(); if (outline != null) outline.SyncCurrent(); } };
+            ed.VScroll += (s, e) => { if (ed == editor) { if (!blockDrag) { ClearHandle(); ClearCommentShade(); } CloseSlash(); if (outline != null) outline.SyncCurrent(); UpdateBlockBar(); } };
+            ed.SelectionChanged += (s, e) => { if (ed == editor && !loading) { SlashCaretMoved(); if (outline != null) outline.SyncCurrent(); UpdateBlockBar(); } };
+            ed.Resize += (s, e) => { if (ed == editor) UpdateBlockBar(); };
             ed.LostFocus += (s, e) => { if (ed == editor) CloseSlash(); };
             ed.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             ed.Resize += (s, e) => SetEditorRect(ed);
-            ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); else if (p.Note != null) PaintLinks(g, ed, p.Note, LinkSpansOf(ed.Raw)); };
+            ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); else if (p.Note != null) { string r = ed.Raw; PaintMentions(g, ed, r); PaintLinks(g, ed, p.Note, LinkSpansOf(r)); } };
             ed.MarginDown += pt => { Activate(p); if (!BlockHandleDown(pt)) FoldClick(pt); };
 
             p.Empty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f), Text = "No note selected." };
@@ -149,6 +150,8 @@ namespace StudyNotes
             crumbs = p.Crumbs;
             dbView = p.Db;
             propsPanel = p.Props;
+            p.Crumbs.Tools = tools;   // the formatting buttons sit in the active page's bar (2.0 beta 6)
+            UpdateBlockBar();
         }
 
         /// Makes a pane the one that commands work on.

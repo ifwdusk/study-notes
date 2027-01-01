@@ -88,6 +88,7 @@ namespace StudyNotes
                 }
             }
             headings = list;
+            ScanToggles(curNote != null && editor.Visible ? EditorRaw : "");
             if (outline != null) outline.SetHeadings(list);
             editor.Invalidate(new Rectangle(0, 0, Math.Max(1, editor.TextLeft), editor.ClientSize.Height));
             UpdateOutlineVisibility();
@@ -199,7 +200,7 @@ namespace StudyNotes
                 string esc1 = "\\u" + (int)c, esc2 = "\\u" + (short)c;
                 bool live = t.IndexOf(c) >= 0 || editor.Folds.Any(o => o.Key != c && (o.Value.Contains(esc1) || o.Value.Contains(esc2)));
                 if (!live) continue; // its heading was deleted (kept for this session, in case of Undo)
-                var h = headings.FirstOrDefault(x => x.Mark == c);
+                var h = headings.FirstOrDefault(x => x.Mark == c) ?? toggles.FirstOrDefault(x => x.Mark == c);
                 string name = h != null ? h.Text : editor.FoldNames.ContainsKey(c) ? editor.FoldNames[c] : null;
                 if (name != null && !list.Contains(name)) list.Add(name);
             }
@@ -276,6 +277,11 @@ namespace StudyNotes
                 if (i >= headings.Count || !want.Contains(headings[i].Text) || headings[i].Folded) continue;
                 if (SetFold(headings[i], true)) ScanHeadings();
             }
+            for (int i = toggles.Count - 1; i >= 0; i--)
+            {
+                if (i >= toggles.Count || !want.Contains(toggles[i].Text) || toggles[i].Folded) continue;
+                if (SetFold(toggles[i], true)) ScanHeadings();
+            }
             ScanHeadings();
             RememberFolds();
         }
@@ -347,6 +353,11 @@ namespace StudyNotes
             {
                 var h = headings[i];
                 if (h.Folded && end >= h.Start - 1 && s <= h.End + 1 && SetFold(h, false)) { any = true; ScanHeadings(); }
+            }
+            for (int i = toggles.Count - 1; i >= 0; i--)
+            {
+                var h = toggles[i];
+                if (h.Folded && end >= h.End && s <= h.End + 1 && SetFold(h, false)) { any = true; ScanHeadings(); }
             }
             if (any) RememberFolds();
         }
@@ -428,6 +439,8 @@ namespace StudyNotes
                     TextRenderer.DrawText(g, "…", Theme.PaintFont(9f, FontStyle.Bold), pill, Theme.SubText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
             }
+            PaintToggles(g);
+            PaintMentions(g, editor, EditorRaw);
             PaintLinks(g);
             PaintFind(g);
             PaintSpelling(g);

@@ -38,7 +38,7 @@ namespace StudyNotes
     public static class Cards
     {
         static readonly Regex ClozeRx = new Regex(@"\{\{(.+?)\}\}");
-        public static readonly char[] BulletChars = { '-', '*', '•', '·', '●', '◦', '☐', '☑', '\t', ' ' }; // ☐/☑: checklist boxes
+        public static readonly char[] BulletChars = { '-', '*', '•', '·', '●', '◦', '☐', '☑', '\u25B8', '\t', ' ' }; // ☐/☑: checklist boxes, ▸: a toggle
         static readonly Regex ExplainRx = new Regex(@"^explain( it)?\s*:\s*(.+)$", RegexOptions.IgnoreCase);
 
         /// A card forgotten this many times is a leech; Review warns then and every 4 lapses after.

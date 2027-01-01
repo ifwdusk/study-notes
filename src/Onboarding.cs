@@ -98,7 +98,7 @@ namespace StudyNotes
             // 2. look
             var p2 = Step();
             AddTitle(p2, "Pick a look", 34);
-            AddText(p2, "Change it any time with the Theme button on the toolbar.", 76);
+            AddText(p2, "Change it any time from View > Theme.", 76);
             var grid = new FlowLayoutPanel { Location = new Point(Pad, 112), Size = new Size(W - 2 * Pad, 290), Tag = "drop", Margin = Padding.Empty };
             foreach (var pal in Theme.Palettes)
             {

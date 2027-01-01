@@ -849,7 +849,7 @@ namespace StudyNotes
                 using (var pen = new Pen(Border))
                 {
                     if (ts is ToolStripDropDown) e.Graphics.DrawRectangle(pen, 0, 0, ts.Width - 1, ts.Height - 1);
-                    else if (!(ts is MenuStrip)) e.Graphics.DrawLine(pen, 0, ts.Height - 1, ts.Width, ts.Height - 1);
+                    else if (!(ts is MenuStrip) && !(ts.Parent is Crumbs) && !"noline".Equals(ts.Tag)) e.Graphics.DrawLine(pen, 0, ts.Height - 1, ts.Width, ts.Height - 1);
                 }
             }
 

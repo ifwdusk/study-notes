@@ -40,6 +40,10 @@ namespace StudyNotes
                 c("Picture", "From a file", "", "image photo", InsertPictureFromFile),
                 c("Date", DateTime.Today.ToString("d MMMM yyyy"), "", "today day", InsertDate),
                 c("Divider", "A line across the page", "", "line separator rule hr", InsertDivider),
+                c("Toggle list", "Click the arrow to show or hide what's under it", "\uE76C", "toggle collapse fold expand hide dropdown", InsertToggle),
+                c("Quote", "Words from someone else, with a bar", "\uE9B2", "quote quotation citation blockquote", InsertQuote),
+                c("Code block", "Code in a fixed-width font", "\uE943", "code program snippet monospace", InsertCodeBlock),
+                c("Mention", "A date or a page: or type @", "\uE910", "mention date remind page at @ due", InsertMentionFromMenu),
                 c("Comment", "A small note under the line", "", "note remark", AddComment),
                 c("Link to a note", "Or type [[ and the note's name", "\uE71B", "link connect page wiki backlink note", InsertLinkFromMenu),
                 c("Page", "A sub-page inside this one", "\uE8A5", "page subpage sub child nested new", () => NewSubPage(curNote, true)),
@@ -103,6 +107,14 @@ namespace StudyNotes
             if (slashStart < 0 || slash == null || !slash.Visible) return;
             string t = EditorRaw;
             int p = editor.SelectionStart;
+            if (mentionMode)
+            {
+                if (slashStart >= t.Length || t[slashStart] != '@' || p <= slashStart) { CloseSlash(); return; }
+                string mq = t.Substring(slashStart + 1, p - slashStart - 1);
+                if (mq.Length > 30 || mq.IndexOfAny(new[] { '\n', '\u0007', '\uFFF9', '\uFFFB', '\uFFFC', '@' }) >= 0 || mq.StartsWith(" ") || mq.Contains("  ")) { CloseSlash(); return; }
+                FilterMentions(mq);
+                return;
+            }
             if (linkMode)
             {
                 if (slashStart + 1 >= t.Length || t[slashStart] != '[' || t[slashStart + 1] != '[' || p < slashStart + 2) { CloseSlash(); return; }
@@ -121,7 +133,7 @@ namespace StudyNotes
         {
             if (slashStart < 0 || slash == null || !slash.Visible) return;
             int p = editor.SelectionStart;
-            if (p < slashStart + (linkMode ? 2 : 1) || p > slashStart + (linkMode ? 62 : 25)) CloseSlash();
+            if (p < slashStart + (linkMode ? 2 : 1) || p > slashStart + (linkMode ? 62 : mentionMode ? 31 : 25)) CloseSlash();
         }
 
         void CloseSlash()
@@ -133,6 +145,7 @@ namespace StudyNotes
             }
             slashStart = -1;
             linkMode = false;
+            mentionMode = false;
         }
 
         /// Keys for the open menu. Returns true when the key was used.

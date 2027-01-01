@@ -79,6 +79,8 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
 | Welcome.cs | MainForm part: `Step` (splash text), `Reveal` (fade in after load), `AfterReveal`, `RunWelcome`, `FinishWelcome` |
 | ExportAll.cs | Export everything: `Build` (one RichTextBox: title page, contents, subjects on new pages), `WriteDocx` (altChunk), `WritePdf` (Microsoft Print to PDF + EM_FORMATRANGE), `ToCode`/`FromCode`, `CodeImportDialog` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
+| MoreBlocks.cs | MainForm part (2.0 beta 6): toggles (`ScanToggles`, `toggles`, `ClickToggle`, `ToggleEnter`, `PaintToggles`), `InsertQuote`/`InsertCodeBlock`/`LineIntoBox`, `TurnIntoKey` (Ctrl+Alt+0-8), @mentions (`MentionTyped`, `MentionDates`, `FilterMentions`, `MentionRx`, `PaintMentions`) |
+| TableBar.cs | MainForm part (2.0 beta 6): the block bar over the caret's table (rows, columns) or box (`ChangeBox`, copy, delete); `TableRtf.Columns` adds/removes a column in table RTF |
 | Database.cs | Databases (2.0 beta 5): `Db` (property kinds, `New`, `Fix`, values, `Text`/`AllText`, `Shown` = filter + sort, board `Columns`/`SetGroup`), `DbPaint` (pills, values), `DbEdit` (edit a cell in place or through a small menu) |
 | DatabaseView.cs | `DatabaseView` (the painted Table/Board/Gallery with view tabs, Filter, Sort, Properties, + New; hit list `hits`) and `PropsPanel` (a row's properties under its title) |
 | DatabasePage.cs | MainForm part: `CreateDatabaseParts`, `ShowDatabaseParts`, `AddDatabaseRow`, `DeleteRow`, `NewDatabase`/`NewDatabaseHere`, `TrashDatabaseRows`/`RestoreDatabaseRows`, `DatabaseMeta` |
@@ -321,6 +323,19 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
 - Drop-downs: `Theme.StylePopup(dropDown)` gives 8 px Windows 11 corners and a fade-and-slide (the
   window is made layered with alpha 0 in Opening, faded in on Opened, then WS_EX_LAYERED is removed
   so DWM rounds it again). Every themed menu gets it; a hand-made ToolStripDropDown must call it.
+- **Note bar (2.0 beta 6, owner's request)**: the formatting ToolStrip `tools` has no row of its own: `Use(p)` puts it in the active
+  pane's `Crumbs` (`Crumbs.Tools`, laid out left of the star, narrowing to an overflow menu; hidden on database pages). The Theme and
+  Study toolbar buttons were dropped (both are in the menu bar). Search and the tag filter are `searchStrip` at the top of the sidebar
+  (`FitSearchStrip`). The page's "..." menu (`noteMenu`) ends with `FileItems(false)`: the File commands, built again so both menus own
+  their items; the menu bar's File menu stays (Home has no page bar, and menu-bar items carry the shortcuts).
+- **More blocks (2.0 beta 6)**: a toggle is a line starting with U+25B8 + space; its body is the following lines indented further (TOM
+  `IndentAt`), up to a table. Closing one uses the heading fold machinery (`SetFold`, Folds, `Note.Folded` by line text, clears undo),
+  so it's always saved open and cards inside still count; the glyph is painted over with an arrow. Quotes/code blocks are one-cell
+  tables (`Blocks.Quote`/`Code`; code uses Consolas, which the stored-RTF font mapping leaves alone). A date mention is plain text
+  `@d MMM yyyy` (invariant culture) painted as a pill (past grey, today accent, future orange); a page mention is a `[[link]]`.
+  `TurnInto` kinds: 0 text, 1-3 headings, 4 bullet, 5 checklist, 6 quote, 7 toggle, 8 code. Typing "> " makes a toggle, "``` " a code block.
+  The block bar (`blockBar`, in the pane host over the editor) follows `UpdateBlockBar` on selection, scroll and resize. Tested off-screen
+  by `tools/BlocksTest.cs` (33 checks).
 - The toolbar tag filter is `TagPicker` (Theme.cs, a ToolStripDropDownButton drawn as a field with a
   themed menu), not a combo box, so its list can be themed, rounded and animated.
 - **No stock inputs** (beta 5): never NumericUpDown, ComboBox, DateTimePicker or a bordered TextBox. Use `NumberBox`,
@@ -392,12 +407,14 @@ The owner said items don't each need their own beta: bundle several into one bet
   - Data: build on the beta 4 per-note storage (rows are files like notes); store in the model with DataContract (null/0/false = default), run migrations in AppData.Fix, keep Trash/History
     working for rows. Use the themed inputs (PickBox, DateBox, NumberBox, TextField), never stock ones.
   - Tests: an off-screen harness like scratch `h/H.cs` (add database, rows, properties, switch views, drag on the board, save/reload).
-- [ ] **2.0 beta 6: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
-  pages, Ctrl+Alt+1/2/3 turn-into keys.
+- [x] **2.0 beta 6: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, @mentions of dates and pages, Ctrl+Alt+0-8
+  turn-into keys (block colours already came with beta 3's block menu). Bundled with the owner's note bar request: formatting buttons
+  in the page bar, File items in "...", a table bar and a box bar. Released 1 Jan 2027.
 - [ ] **UI overhaul + easier adding** (owner, Jan 2027; bundle into a 2.0 beta): make the whole UI look and feel way better (a
   consistent, more polished design across the main window, sidebar, pages, study pages and dialogs), and make adding assignments,
   homework, exams and similar things much smoother and quicker (fewer steps and dialogs, add from anywhere, e.g. a quick-add box or
-  typing "Essay due Friday"). Ask the owner which parts bother them most before starting.
+  typing "Essay due Friday"). Ask the owner which parts bother them most before starting. (Started in beta 6 at their request: the
+  formatting buttons moved into the page bar, File items into its "..." menu, search to the sidebar, table/box bars.)
 - [ ] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
   out into its own window (the one exception to "no separate windows").
 - [ ] **2.0 beta 8: Smarter scheduling**: FSRS replaces SM-2 (history carries over; a setting switches back), 30-day review forecast,
@@ -419,9 +436,10 @@ The owner said items don't each need their own beta: bundle several into one bet
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
   Same code as beta 2. v1.8 before it had find/replace, quick open, daily backups, links, picture cards and grades.
-- Latest beta: **v2.0-beta.5** (1 Jan 2027): databases (Table/Board/Gallery views, properties, rows as pages, row properties in
-  search and Export everything). README links to it. Tested with tools/DatabaseTest.cs (26), StorageTest (32) and Offscreen (18);
-  nothing clicked by hand. Next: 2.0 beta 6 = more blocks.
+- Latest beta: **v2.0-beta.6** (1 Jan 2027): toggle lists, quotes, code blocks, @mentions, Ctrl+Alt+0-8 turn-into keys, formatting
+  buttons in the page bar, File items in its "..." menu, search in the sidebar, table and box bars. README links to it. Tested with
+  tools/BlocksTest.cs (33), DatabaseTest (26), StorageTest (32) and Offscreen (18); nothing clicked by hand. Next: 2.0 beta 7 = tabs and windows.
+- v2.0-beta.5 (1 Jan 2027): databases (Table/Board/Gallery views, properties, rows as pages, row properties in search and Export everything).
 - v2.0-beta.4 (1 Jan 2027): each note's text in its own file (notes\<id>.rtf), automatic conversion with
   data-before-2.0.json kept, search results showing the matching text.
 - v2.0-beta.3 (1 Jan 2027): block handles (+ and six-dot grip beside each note line), Home blocks (text, heading, sticky,
@@ -430,7 +448,7 @@ The owner said items don't each need their own beta: bundle several into one bet
 - 2.0 beta 3 was tested off-screen (block harness 26 checks, Home/reset harness 21, Offscreen 13, welcome 10); nothing clicked by hand.
   The picture block (file picker) was not exercised. Its release commit message came out as "...beta 3nCo-Authored-By...": when calling
   publish.ps1 from bash, don't put a PowerShell backtick-n in -CommitMessage (bash runs it as command substitution).
-- Program.cs currently says 2.0.0-beta.5.
+- Program.cs currently says 2.0.0-beta.6.
 - 2.0 beta 2 was tested off-screen (tools/Offscreen.cs 13 checks, a welcome harness 10 checks, a timing harness); nothing clicked by hand.
 - 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.
 - Read aloud was dropped by the owner (Dec 2026).

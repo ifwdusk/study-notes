@@ -388,6 +388,37 @@ namespace StudyNotes
         bool starred;
         public int RightReserve;
 
+        /// The formatting buttons (2.0 beta 6): shown left of the star in the active page's bar. They narrow to an
+        /// overflow menu when there isn't room, always leaving some space for the path.
+        public ToolStrip Tools
+        {
+            get { return tools; }
+            set
+            {
+                if (tools == value) return;
+                tools = value;
+                if (tools != null && tools.Parent != this) Controls.Add(tools);
+                PerformLayout();
+                Invalidate();
+            }
+        }
+        ToolStrip tools;
+
+        bool HasTools { get { return tools != null && tools.Parent == this && tools.Visible; } }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            if (!HasTools) return;
+            int right = Button(-2).Left - Px(8);
+            int want = tools.GetPreferredSize(Size.Empty).Width;
+            int room = Math.Max(Px(60), right - Px(170));
+            int w = Math.Min(want, room);
+            int h = Px(32);
+            tools.Bounds = new Rectangle(right - w, Math.Max(0, (Height - h) / 2), w, h);
+            if (tools.BackColor != Theme.Input) tools.BackColor = Theme.Input;
+        }
+
         public event Action StarClicked;
         public event Action<Point> MoreClicked;   // screen point under the button
 
@@ -400,6 +431,8 @@ namespace StudyNotes
         }
 
         int Px(float v) { return (int)Math.Round(v * Theme.Scale(this)); }
+
+        protected override void OnResize(EventArgs e) { base.OnResize(e); PerformLayout(); }
 
         public void SetPath(List<Crumb> crumbs, bool star)
         {
@@ -426,7 +459,8 @@ namespace StudyNotes
             var f = Theme.PaintFont(9f);
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             int x = Px(14), h = Px(28), y = (Height - h) / 2;
-            int limit = Button(-2).Left - Px(8);
+            int limit = HasTools ? tools.Left - Px(12) : Button(-2).Left - Px(8);
+            if (HasTools && tools.BackColor != back) tools.BackColor = back;
             int sepW = TextRenderer.MeasureText("/", f).Width;
             for (int i = 0; i < path.Count; i++)
             {

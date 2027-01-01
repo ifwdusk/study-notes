@@ -46,6 +46,8 @@ namespace StudyNotes
             var parent = isDb ? null : Db.DatabaseOf(s, n);
             propsPanel.Bind(data, parent, parent == null ? null : n);
             editorGap.Visible = !isDb;
+            if (tools.Visible == isDb) { tools.Visible = !isDb; if (crumbs != null) crumbs.PerformLayout(); }   // no formatting on a database page
+            if (IsHandleCreated) BeginInvoke((Action)UpdateBlockBar);
         }
 
         /// A database shown in the other pane (or this one) draws the rows as they are now.

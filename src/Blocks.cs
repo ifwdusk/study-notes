@@ -160,6 +160,30 @@ namespace StudyNotes
             return sb.ToString();
         }
 
+        /// A quote (2.0 beta 6): a one-cell table with a thick bar in the text colour down its left side
+        /// and its other edges in the page colour, so only the bar shows.
+        public static string Quote(string body, int width)
+        {
+            var sb = new StringBuilder("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil " + Theme.EditorFamily + ";}}{\\colortbl ;" + Rgb(Theme.Text) + Rgb(Theme.Input) + "}\\f0\\fs" + FontHalfPoints() + "\\cf1 ");
+            sb.Append("\\trowd\\trgaph220\\trleft0").Append(Border("l", 1, 45)).Append(Border("t", 2, 10)).Append(Border("r", 2, 10)).Append(Border("b", 2, 10));
+            sb.Append("\\cellx").Append(width);
+            sb.Append("\\pard\\intbl\\sb40\\sa40 ").Append(Esc(body ?? "")).Append("\\cell\\row \\pard\\par}");
+            return sb.ToString();
+        }
+
+        public const string CodeFont = "Consolas";
+
+        /// A code block (2.0 beta 6): a one-cell table shaded like a table header, in Consolas.
+        public static string Code(string body, int width)
+        {
+            var sb = new StringBuilder("{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fnil " + Theme.EditorFamily + ";}{\\f1\\fmodern " + CodeFont + ";}}{\\colortbl ;" +
+                Rgb(Theme.Text) + Rgb(Theme.BlockDisplay(Head)) + "}\\f0\\fs" + FontHalfPoints() + "\\cf1 ");
+            sb.Append("\\trowd\\trgaph220\\trleft0\\clcbpat2").Append(Border("l", 2, 10)).Append(Border("t", 2, 10)).Append(Border("r", 2, 10)).Append(Border("b", 2, 10));
+            sb.Append("\\cellx").Append(width);
+            sb.Append("\\pard\\intbl\\sb100\\sa100\\f1\\fs").Append(Math.Max(16, FontHalfPoints() - 2)).Append(' ').Append(Esc(body ?? "")).Append("\\cell\\row \\pard\\f0\\fs").Append(FontHalfPoints()).Append("\\par}");
+            return sb.ToString();
+        }
+
         /// A callout box: the kind's name in its colour, then the body.
         public static string Callout(int kind, string body, int width)
         {

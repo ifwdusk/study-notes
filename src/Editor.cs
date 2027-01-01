@@ -108,6 +108,19 @@ namespace StudyNotes
             catch { return 0; }
         }
 
+        /// How far a paragraph's first line is indented, in points (0 if unknown). Reads TOM, so the selection doesn't move.
+        public float IndentAt(int pos)
+        {
+            try
+            {
+                var doc = Tom;
+                if (doc == null) return 0;
+                var para = Get(Call(doc, "Range", pos, pos), "Para");
+                return Convert.ToSingle(Get(para, "LeftIndent")) + Convert.ToSingle(Get(para, "FirstLineIndent"));
+            }
+            catch { return 0; }
+        }
+
         /// Hides or shows text without moving the selection (folding).
         public void SetHidden(int start, int end, bool hidden)
         {

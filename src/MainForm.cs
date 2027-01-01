@@ -87,10 +87,10 @@ namespace StudyNotes
 
             BuildMenu();
             BuildToolbar();
+            BuildBlockBar();
             BuildStatusBar();
             BuildBody();
             Controls.Add(split);
-            Controls.Add(tools);
             Controls.Add(menu);
             MainMenuStrip = menu;
             ResumeLayout(false);
@@ -129,16 +129,21 @@ namespace StudyNotes
             return mi;
         }
 
-        void BuildMenu()
+        /// The File commands: in the menu bar and (2.0 beta 6) at the end of each page's "..." menu. Each call
+        /// makes new items, so both menus have their own.
+        ToolStripItem[] FileItems(bool bar)
         {
-            menu = new MenuStrip { Padding = new Padding(6, 3, 0, 3) };
-            var file = new ToolStripMenuItem("&File");
-            file.DropDownItems.AddRange(new ToolStripItem[]
+            var keepDaily = dailyMenu;
+            var daily = BuildDailyMenu();
+            if (!bar) dailyMenu = keepDaily;
+            var quick = Item("Quick open...", Keys.Control | Keys.P, QuickOpen);
+            if (bar) quickItem = quick;
+            var list = new List<ToolStripItem>
             {
                 Item("New note", Keys.Control | Keys.N, NewNote),
                 Item("New subject", Keys.Control | Keys.Shift | Keys.N, NewSubject),
                 Item("New database", Keys.None, () => NewDatabase(curSubject, curTopic, null)),
-                quickItem = Item("Quick open...", Keys.Control | Keys.P, QuickOpen),
+                quick,
                 Item("Back to the last note", Keys.Alt | Keys.Left, LinkBack),
                 TemplateMenu("New note from template"),
                 new ToolStripSeparator(),
@@ -152,12 +157,21 @@ namespace StudyNotes
                 Item("Restore from a backup...", Keys.None, Restore),
                 Item("Export as a code...", Keys.None, ExportCode),
                 Item("Import from a code...", Keys.None, ImportCode),
-                BuildDailyMenu(),
+                daily,
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
                 Item("Reset Study Notes...", Keys.None, ResetEverything),
                 new ToolStripSeparator(),
                 Item("Exit", Keys.Alt | Keys.F4, Close),
-            });
+            };
+            if (!bar) list.RemoveAt(list.Count - 1);   // Exit stays in the menu bar
+            return list.ToArray();
+        }
+
+        void BuildMenu()
+        {
+            menu = new MenuStrip { Padding = new Padding(6, 3, 0, 3) };
+            var file = new ToolStripMenuItem("&File");
+            file.DropDownItems.AddRange(FileItems(true));
             var format = new ToolStripMenuItem("F&ormat");
             format.DropDownItems.AddRange(new ToolStripItem[]
             {
@@ -385,11 +399,12 @@ namespace StudyNotes
             tools.Items.Add(ColorTool("Highlight", "Highlight (Ctrl+Shift+H). The arrow picks another colour.", ToggleHighlight, "\uE7E6", false, () => Theme.Highlight, FillHighlights));
             tools.Items.Add(Tool("Comment", "Add a comment under the line (Ctrl+Shift+M)", AddComment, FontStyle.Regular, "\uE90A", null, true));
             tools.Items.Add(PainterTool());
-            tools.Items.Add(BuildThemeButton());
             tools.Items.Add(new ToolStripSeparator());
             tools.Items.Add(Tool("Picture", "Insert a picture (Ctrl+Shift+P). You can also paste or drag one in.", InsertPictureFromFile, FontStyle.Regular, "\uE8B9", "Picture", true));
-            tools.Items.Add(new ToolStripSeparator());
-            tools.Items.Add(BuildStudyButton());
+            tools.AutoSize = false;
+            tools.Dock = DockStyle.None;
+            tools.Padding = new Padding(0);
+            tools.CanOverflow = true;
 
             tagBox = new TagPicker { Alignment = ToolStripItemAlignment.Right, Width = 150, ToolTipText = "Filter by #tag" };
             tagBox.Items.Add("All tags");
@@ -405,8 +420,31 @@ namespace StudyNotes
             };
             tagBox.Overflow = ToolStripItemOverflow.Never;
             searchBox.Overflow = ToolStripItemOverflow.Never;
-            tools.Items.Add(tagBox);
-            tools.Items.Add(searchBox);
+            tagBox.Alignment = ToolStripItemAlignment.Left;
+            searchBox.Alignment = ToolStripItemAlignment.Left;
+            // the sidebar's top row (2.0 beta 6): search and the tag filter
+            searchStrip = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top, CanOverflow = false, Padding = new Padding(8, 6, 8, 2), Font = Theme.UiFont(9.75f) };
+            searchStrip.Items.Add(searchBox);
+            searchStrip.Items.Add(tagBox);
+            searchStrip.Resize += (s, e) => FitSearchStrip();
+            searchStrip.HandleCreated += (s, e) => searchStrip.BeginInvoke((Action)FitSearchStrip);
+        }
+
+        ToolStrip searchStrip;
+
+        void FitSearchStrip()
+        {
+            if (searchStrip == null) return;
+            float k = Theme.Scale(this);
+            int w = searchStrip.ClientSize.Width - searchStrip.Padding.Horizontal - tagBox.Width - tagBox.Margin.Horizontal - searchBox.Margin.Horizontal - (int)(6 * k);
+            searchBox.Width = Math.Max((int)(80 * k), w);
+            // the themed field adds margins of its own: narrow the box until the tag filter fits beside it
+            for (int i = 0; i < 30 && searchStrip.IsHandleCreated && searchBox.Width > (int)(80 * k); i++)
+            {
+                searchStrip.PerformLayout();
+                if (tagBox.Placement == ToolStripItemPlacement.Main) break;
+                searchBox.Width -= (int)(8 * k);
+            }
         }
 
         void BuildBody()
@@ -442,6 +480,8 @@ namespace StudyNotes
             };
             BuildContextMenus();
             split.Panel1.Controls.Add(nav);
+            split.Panel1.Controls.Add(searchStrip);
+            searchStrip.SendToBack();   // docks above the list
 
             // editor side: one pane, or two side by side in split view (SplitView.cs)
             editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 20, 0, 8), Tag = "input" };
@@ -528,11 +568,11 @@ namespace StudyNotes
                 move,
                 new ToolStripSeparator(),
                 Item("Self-test this note", Keys.None, OpenSelfTest),
-                Item("Version history...", Keys.None, OpenHistory),
-                Item("Export...", Keys.None, ExportNote),
                 new ToolStripSeparator(),
                 Item("Delete note...", Keys.None, DeleteNote, "Del"),
+                new ToolStripSeparator(),
             });
+            noteMenu.Items.AddRange(FileItems(false));
             noteMenu.Opening += (s, e) =>
             {
                 if (curNote == null) { e.Cancel = true; return; }
@@ -1954,6 +1994,8 @@ namespace StudyNotes
         {
             if (e.Button == MouseButtons.Left && PaintFormat()) return;
             if (e.Button != MouseButtons.Left || editor.SelectionLength > 0 || !CanFormat) return;
+            int tg = ToggleAt(e.Location);
+            if (tg >= 0) { ClickToggle(tg); return; }
             int box = BoxAt(e.Location);
             if (box >= 0) ToggleCheck(box);
             else LinkClick(e);
@@ -2117,12 +2159,14 @@ namespace StudyNotes
             if (SlashKey(e)) return;
             if (e.KeyCode == Keys.Escape && painter != null) { e.Handled = e.SuppressKeyPress = true; StopPainter(); return; }
             if (e.KeyCode == Keys.Escape && FindOpen) { e.Handled = e.SuppressKeyPress = true; CloseFind(true); return; }
+            if (TurnIntoKey(e)) return;
             UnfoldBeforeEdit(e);
             if (e.KeyCode == Keys.Tab && !e.Control && !e.Alt && CanFormat && ListTab(e.Shift)) { e.Handled = e.SuppressKeyPress = true; return; }
             if (e.KeyCode == Keys.Back && e.Modifiers == Keys.None && CanFormat && PairBackspace()) { e.Handled = e.SuppressKeyPress = true; return; }
             if (e.KeyCode != Keys.Enter || e.Modifiers != Keys.None || editor.SelectionLength > 0) return;
             pairAt = -1;
             if (ChecklistEnter()) { e.SuppressKeyPress = true; return; }
+            if (CanFormat && ToggleEnter()) { e.SuppressKeyPress = true; return; }
             if (ListEnter()) { e.SuppressKeyPress = true; return; }
             if (HeadingEnter()) { e.SuppressKeyPress = true; return; }
             if (editor.SelectionColor.ToArgb() != Theme.CommentColor.ToArgb()) return;
@@ -2328,6 +2372,7 @@ namespace StudyNotes
             SaveCurrent();
             Theme.Load(data.Settings);
             darkItem.Checked = Theme.Dark;
+            if (blockBar != null) { blockBar.Items.Clear(); blockBar.Visible = false; }
             BuildListFonts();
             foreach (var p in new[] { paneA, paneB })
                 if (p != null) { p.Editor.Font = Theme.BodyFont; p.Title.Font = Theme.TitleFont; }
@@ -2401,9 +2446,11 @@ namespace StudyNotes
             nav.Density = d;
             nav.Previews = !data.Settings.HidePreviews;
             RefreshNav();   // rows are measured when they're added
-            tools.Padding = new Padding((int)(8 * k), (int)(4 * k * d), (int)(8 * k), (int)(4 * k * d));
-            searchBox.Width = (int)(190 * k);
-            tagBox.Size = new Size((int)(130 * k), (int)(30 * k * d));
+            tools.Padding = new Padding(0);
+            searchStrip.Padding = new Padding((int)(8 * k), (int)(6 * k * d), (int)(8 * k), (int)(2 * k * d));
+            tagBox.Size = new Size((int)(96 * k), (int)(30 * k * d));
+            FitSearchStrip();
+            foreach (var p in new[] { paneA, paneB }) if (p != null) p.Crumbs.PerformLayout();
             foreach (ToolStripItem it in tools.Items)
                 if (it is ToolStripButton || it is ToolStripDropDownButton || it is ToolStripSplitButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
         }
@@ -2733,7 +2780,9 @@ namespace StudyNotes
 - Make a subject for each class with the + next to SUBJECTS. Point at a subject and click its + to add a note (Ctrl+N).
 - Right-click a subject to add topics, then drag notes onto a topic to file them. Click a subject's arrow to open or close it.
 - Home (at the top of the list) shows what's due, coming up and recent. Click Customize on it to choose and arrange its cards.
-- Use the toolbar for headings, bold, bullet lists, text colours, highlighting and comments. The arrow next to Text colour or Highlight picks another colour.
+- Use the buttons in the bar at the top of each note for headings, bold, bullet lists, text colours, highlighting and comments. The arrow next to Text colour or Highlight picks another colour. The ... button there has the page's options and everything from the File menu.
+- Click in a table for buttons that add or delete rows and columns; click in a box (callout, quote or code block) to change its kind, copy or delete it.
+- Type > and a space for a toggle list, ``` and a space for a code block, and @ to mention a date or a page. Ctrl+Alt+0 to 8 turn the line into text, a heading, a checklist, a bullet, a quote, a toggle or a code block.
 - Everything saves automatically as you type.
 - Add tags anywhere, like #exam or #confusing, then filter by tag using the box at the top right.
 ## Flashcards
@@ -2789,7 +2838,7 @@ FORMATTING
   Ctrl+Shift+H        Highlight (the last colour picked); press again for the next colour
   Ctrl+Shift+F3       Change case: Sentence case, UPPERCASE, lowercase
   Double / triple click  Select a word / a paragraph
-  Format painter      Toolbar brush: copy formatting, then select text to paint it (click twice to keep it on, Esc stops)
+  Format painter      The brush button: copy formatting, then select text to paint it (click twice to keep it on, Esc stops)
   Ctrl+Shift+M        Add a comment under the line
   Ctrl+Shift+F        Insert a flashcard line (Term :: Answer)
   Ctrl+Shift+B        Hide the selected words for self-test {{ }}

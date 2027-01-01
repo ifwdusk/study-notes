@@ -626,6 +626,7 @@ namespace StudyNotes
             }
             else if (e.KeyChar == '/') SlashTyped();
             else if (e.KeyChar == '[') LinkTyped();
+            else if (e.KeyChar == '@') MentionTyped();
         }
 
         /// Enter at the end of a heading starts a line of normal text instead of another heading.
