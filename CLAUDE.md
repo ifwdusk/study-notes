@@ -354,7 +354,10 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
    the biggest release. Everything stays one offline exe: no cloud, no AI.
 
 ## To do (in order; tick off or remove items as they ship)
-- [ ] **2.0 beta 4: Databases** (2.0 plan group 3)
+- [ ] **2.0 beta 4: Storage that scales**: each note in its own file plus an index; automatic conversion on
+  the first start, keeping the old data.json untouched; backups and codes stay one file. Instant full-text search with the matching
+  text shown; faster start-up. Riskiest item: test convert-and-restore on a copy of a large notebook.
+- [ ] **2.0 beta 5: Databases** (2.0 plan group 3)
   - A database is a page whose content is rows; each row is its own page (opens like a note, can hold text, cards, sub-pages).
   - Properties per database: Status (options with colours), Date, Tags (multi-select), Subject, plus text, number and checkbox.
     Add, rename, reorder, hide and delete properties; Status/Tags options are editable.
@@ -362,14 +365,11 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
     drag cards between columns), **Gallery** (cards with the row's cover/icon). Several saved views per database, switched by tabs.
   - Create from the sidebar (+ menu), the / menu ("Database") and Home (+ Add). Databases and rows show in the sidebar tree,
     search, quick open (Ctrl+P), links (`[[Row title]]`), export everything and backups/codes.
-  - Data: store in the model with DataContract (null/0/false = default), run migrations in AppData.Fix, keep Trash/History
+  - Data: build on the beta 4 per-note storage (rows are files like notes); store in the model with DataContract (null/0/false = default), run migrations in AppData.Fix, keep Trash/History
     working for rows. Use the themed inputs (PickBox, DateBox, NumberBox, TextField), never stock ones.
   - Tests: an off-screen harness like scratch `h/H.cs` (add database, rows, properties, switch views, drag on the board, save/reload).
-- [ ] **2.0 beta 5: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
+- [ ] **2.0 beta 6: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
   pages, Ctrl+Alt+1/2/3 turn-into keys.
-- [ ] **2.0 beta 6: Storage that scales**: each note in its own file plus an index (databases and rows too); automatic conversion on
-  the first start, keeping the old data.json untouched; backups and codes stay one file. Instant full-text search with the matching
-  text shown; faster start-up. Riskiest item: test convert-and-restore on a copy of a large notebook.
 - [ ] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
   out into its own window (the one exception to "no separate windows").
 - [ ] **2.0 beta 8: Smarter scheduling**: FSRS replaces SM-2 (history carries over; a setting switches back), 30-day review forecast,
@@ -394,7 +394,7 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest beta: **v2.0-beta.3** (1 Jan 2027): block handles (+ and six-dot grip beside each note line), Home blocks (text, heading, sticky,
   to-do, links, picture, countdown, divider) and dragging Home cards anywhere, and File > Reset Study Notes. README links to it.
   v2.0-beta.2 before it: loading screen and busy covers, new first-run welcome, speed work. v2.0-beta.1: pages, export everything, codes.
-  Next: 2.0 beta 4 = databases (see 2.0 plan).
+  Next: 2.0 beta 4 = storage that scales (moved ahead of databases, Jan 2027), then beta 5 = databases.
 - 2.0 beta 3 was tested off-screen (block harness 26 checks, Home/reset harness 21, Offscreen 13, welcome 10); nothing clicked by hand.
   The picture block (file picker) was not exercised. Its release commit message came out as "...beta 3nCo-Authored-By...": when calling
   publish.ps1 from bash, don't put a PowerShell backtick-n in -CommitMessage (bash runs it as command substitution).
