@@ -29,6 +29,8 @@ namespace StudyNotes
 
         AppData data;
         List<Note> results;            // non-null while filtering
+        /// The words being searched for: result rows show the text around them, with the words in colour.
+        public string[] SearchWords;
         int hover = -1, dropTarget = -1, lastSelected = -1;
         bool hoverPlus;
         bool building;
@@ -660,17 +662,73 @@ namespace StudyNotes
                 TextRenderer.DrawText(g, title, NoteTitle, new Rectangle(x, b.Top, w - ww - (int)(10 * k), b.Height), Theme.Text, back, flags | TextFormatFlags.VerticalCenter);
                 return;
             }
-            string preview = (n.PlainText ?? "");
+            bool searching = results != null && SearchWords != null && SearchWords.Length > 0;
+            string preview = searching ? Snippet(n.PlainText, SearchWords) : (n.PlainText ?? "");
             if (preview.Length > 200) preview = preview.Substring(0, 200);
             preview = preview.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (searching && r.Subject != null) when = r.Subject.Name;
             int th = NoteTitle.Height, ph = NotePreview.Height;
             int top = b.Top + (b.Height - th - ph - (int)(3 * k)) / 2;
             TextRenderer.DrawText(g, title, NoteTitle, new Rectangle(x, top, w, th), Theme.Text, back, flags);
             int y2 = top + th + (int)(3 * k);
             int ww2 = TextRenderer.MeasureText(g, when, NotePreview, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width;
             TextRenderer.DrawText(g, when, NotePreview, new Rectangle(x, y2, ww2, ph), Theme.Accent, back, flags);
-            if (preview.Length > 0)
-                TextRenderer.DrawText(g, preview, NotePreview, new Rectangle(x + ww2 + (int)(8 * k), y2, w - ww2 - (int)(8 * k), ph), Theme.SubText, back, flags);
+            var rest = new Rectangle(x + ww2 + (int)(8 * k), y2, w - ww2 - (int)(8 * k), ph);
+            if (preview.Length == 0 || rest.Width <= 0) return;
+            if (!searching) { TextRenderer.DrawText(g, preview, NotePreview, rest, Theme.SubText, back, flags); return; }
+            // the matching words in the text colour and bold, the rest faint
+            const TextFormatFlags piece = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            var bold = Theme.PaintFont(NotePreview.SizeInPoints, FontStyle.Bold);
+            int px = rest.Left;
+            foreach (var seg in Segments(preview, SearchWords))
+            {
+                var f = seg.Value ? bold : NotePreview;
+                int sw = TextRenderer.MeasureText(g, seg.Key, f, Size.Empty, piece).Width;
+                bool last = px + sw > rest.Right;
+                TextRenderer.DrawText(g, seg.Key, f, new Rectangle(px, y2, rest.Right - px, ph), seg.Value ? Theme.Text : Theme.SubText, back,
+                    piece | (last ? TextFormatFlags.EndEllipsis : 0));
+                if (last) break;
+                px += sw;
+            }
+        }
+
+        /// The note's text from a little before the first search word, on one line.
+        public static string Snippet(string text, string[] words)
+        {
+            text = (text ?? "").Replace("\r", " ").Replace("\n", " ");
+            int at = -1;
+            foreach (var w in words)
+            {
+                int i = text.IndexOf(w, StringComparison.OrdinalIgnoreCase);
+                if (i >= 0 && (at < 0 || i < at)) at = i;
+            }
+            if (at <= 30) return text.Length > 200 ? text.Substring(0, 200) : text;
+            int start = text.LastIndexOf(' ', at - 20);
+            start = start < 0 || start < at - 40 ? at - 20 : start + 1;
+            string s = text.Substring(start, Math.Min(200, text.Length - start));
+            return "\u2026" + s;
+        }
+
+        /// The text cut into pieces, each marked true where it's one of the words.
+        public static List<KeyValuePair<string, bool>> Segments(string text, string[] words)
+        {
+            var list = new List<KeyValuePair<string, bool>>();
+            int i = 0;
+            while (i < text.Length)
+            {
+                int best = -1, len = 0;
+                foreach (var w in words)
+                {
+                    if (w.Length == 0) continue;
+                    int j = text.IndexOf(w, i, StringComparison.OrdinalIgnoreCase);
+                    if (j >= 0 && (best < 0 || j < best || j == best && w.Length > len)) { best = j; len = w.Length; }
+                }
+                if (best < 0) { list.Add(new KeyValuePair<string, bool>(text.Substring(i), false)); break; }
+                if (best > i) list.Add(new KeyValuePair<string, bool>(text.Substring(i, best - i), false));
+                list.Add(new KeyValuePair<string, bool>(text.Substring(best, len), true));
+                i = best + len;
+            }
+            return list;
         }
 
         void DrawChevron(Graphics g, Rectangle r, bool open)

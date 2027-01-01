@@ -7,7 +7,7 @@ Machine-local Claude memory does not follow them to other computers.
 ## What it is
 A Windows note-taking app for studying: C# WinForms on .NET Framework 4.8, a single .exe, no
 dependencies. Repo: https://github.com/ifwdusk/study-notes (GitHub account `ifwdusk`).
-Notes are stored in `%AppData%\StudyNotes\data.json`.
+Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's text in `notes\<id>.rtf`.
 
 ## Build
 - With the .NET SDK: `dotnet build -c Release`, which outputs `bin/Release/net48/StudyNotes.exe`.
@@ -270,6 +270,18 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   start and end; the native list costs ~0.15 ms a row) and is UserPaint + double-buffered (it flickered on hover).
   `ShowInApp(owner, beforeReveal)` runs a change while the card closes (no separate crossfade); `Crossfade` inside it is
   instant. `Pages.Swap` = an instant curtain swap, used for note switches. `InputDialog.Ask(..., apply)` uses beforeReveal.
+- **Storage (2.0 beta 4)**: `Note.Rtf` is a property. data.json is written with `Storage.Light` set (ThreadStatic, save thread
+  only), which leaves `Rtf` out; each note's text is in `notes\<id>.rtf` (`Storage.NoteFile`, odd ids hashed). `WriteNow` writes
+  changed notes first (`RtfToWrite`: reference differs from the last text read or written), then data.json; if a note fails it
+  keeps the old data.json. On load `AttachFiles` sets `RtfFile` and the text is read on first use (CompareExchange, so a backup
+  thread can read too). A data.json with inline text (pre-beta-4 or a backup) is copied once to `data-before-2.0.json`.
+  Backups, codes (`ToBytes`) and daily backups (`DailyBackup(data)`, now a full file written on a worker thread; `FlushDaily`
+  on close) still hold every note inline. `CleanNotes` runs once a session after a good save: removes unused .rtf files over
+  30 days old and .tmp leftovers, never after a load that fell back (`LoadProblem`). Reset deletes notes\ too. An empty note has
+  Rtf null and no file. Going back to 1.9 on the same folder shows notes that weren't edited there as plain text (their files stay).
+  Tested by `tools/StorageTest.cs` (32 checks, incl. timing: 57 MB data.json -> 100 KB, load 208 -> 3 ms, save 129 -> 27 ms).
+- **Search (2.0 beta 4)**: sidebar results put title matches first and show `NavTree.Snippet` (text around the first match) with
+  the words bold (`Segments`, `NavTree.SearchWords`); lowercased text is cached per note by string reference (`SearchText`).
 - **Folding**: a folded section's RTF is cut out into `editor.Folds` under a hidden mark char (U+E000..U+E0FF)
   at the end of the heading line; `FullRtf` puts them all back when saving, so a note is never stored folded.
   `Note.Folded` lists folded heading texts; `RestoreFolds` waits (foldsPending) until the window is shown.
@@ -354,7 +366,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
    the biggest release. Everything stays one offline exe: no cloud, no AI.
 
 ## To do (in order; tick off or remove items as they ship)
-- [ ] **2.0 beta 4: Storage that scales**: each note in its own file plus an index; automatic conversion on
+The owner said items don't each need their own beta: bundle several into one beta where they fit.
+- [ ] **2.0 beta 4: Storage that scales** (built, tested, not yet published): each note in its own file plus an index; automatic conversion on
   the first start, keeping the old data.json untouched; backups and codes stay one file. Instant full-text search with the matching
   text shown; faster start-up. Riskiest item: test convert-and-restore on a copy of a large notebook.
 - [ ] **2.0 beta 5: Databases** (2.0 plan group 3)

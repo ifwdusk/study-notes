@@ -60,9 +60,10 @@ namespace StudyNotes
                 Storage.Save(data);
                 Storage.Flush();
                 // history, daily backups and the previous save go too; only the file kept just now stays
-                foreach (var dir in new[] { "history", "backups" })
+                foreach (var dir in new[] { "history", "backups", "notes" })
                     try { var p = Path.Combine(Storage.Folder, dir); if (Directory.Exists(p)) Directory.Delete(p, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                try { var p = Path.Combine(Storage.Folder, "data.backup.json"); if (File.Exists(p)) File.Delete(p); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                foreach (var f in new[] { "data.backup.json", "data-before-2.0.json" })
+                    try { var p = Path.Combine(Storage.Folder, f); if (File.Exists(p)) File.Delete(p); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             });
 
             Pages.Crossfade(this, () =>

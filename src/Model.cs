@@ -15,7 +15,39 @@ namespace StudyNotes
     {
         [DataMember] public string Id = Guid.NewGuid().ToString("N");
         [DataMember] public string Title = "Untitled note";
-        [DataMember] public string Rtf;
+        // The note's formatted text. Since 2.0 beta 4 it lives in notes\<id>.rtf, not in data.json: it's read the
+        // first time it's needed (RtfFile) and written only when it changed (Storage.WriteNotes). Backups, codes and
+        // daily backups still hold it inline, so they stay one self-contained file.
+        string rtf, rtfWritten;
+        internal string RtfFile;   // where to read it from; null = nothing on disk
+        public string Rtf
+        {
+            get { if (rtf == null && RtfFile != null) LoadRtf(); return rtf; }
+            set { rtf = value; }
+        }
+        [DataMember(Name = "Rtf", EmitDefaultValue = false)]
+        string RtfData { get { return Storage.Light ? null : Rtf; } set { rtf = value; } }
+
+        void LoadRtf()
+        {
+            string path = RtfFile;
+            try
+            {
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                // another thread (a backup) may load it too, and the UI may set it meanwhile: only fill a gap
+                if (System.Threading.Interlocked.CompareExchange(ref rtf, text, null) == null) rtfWritten = text;
+                RtfFile = null;
+            }
+            catch (FileNotFoundException) { RtfFile = null; }
+            catch (DirectoryNotFoundException) { RtfFile = null; }
+            catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Note not read: " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Note not read: " + ex.Message); }
+        }
+
+        /// The text to write to its file, or null when it's on disk already (or was never loaded).
+        internal string RtfToWrite { get { string r = rtf; return r == null || ReferenceEquals(r, rtfWritten) ? null : r; } }
+        internal void Written(string r) { rtfWritten = r; }
+        internal bool RtfLoaded { get { return rtf != null; } }
         [DataMember] public string PlainText = "";
         [DataMember] public string Created = DateTime.Now.ToString("s");
         [DataMember] public string Modified = DateTime.Now.ToString("s");
@@ -534,6 +566,48 @@ namespace StudyNotes
             }
         }
         public static string FilePath { get { return Path.Combine(Folder, "data.json"); } }
+        public static string NotesFolder { get { return Path.Combine(Folder, "notes"); } }
+        /// The data.json from before 2.0 beta 4 (everything in one file), kept untouched when the notes move out.
+        public static string OldFormatCopy { get { return Path.Combine(Folder, "data-before-2.0.json"); } }
+
+        /// True on the save thread while it writes data.json: notes' text is left out (it's in notes\).
+        [ThreadStatic] static bool light;
+        public static bool Light { get { return light; } }
+
+        /// A note's file. Ids come from backups and codes too, so anything but a plain id is hashed.
+        public static string NoteFile(string id)
+        {
+            string name = id ?? "";
+            if (name.Length == 0 || name.Length > 64 || name.Any(c => !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-' || c == '_')))
+                using (var sha = System.Security.Cryptography.SHA1.Create())
+                    name = "h" + string.Concat(sha.ComputeHash(Encoding.UTF8.GetBytes(name)).Select(b => b.ToString("x2")));
+            return Path.Combine(NotesFolder, name + ".rtf");
+        }
+
+        /// Every note the data holds: in subjects and in the Trash.
+        public static IEnumerable<Note> AllNotes(AppData d)
+        {
+            foreach (var s in d.Subjects ?? new List<Subject>())
+                foreach (var n in s.Notes ?? new List<Note>()) yield return n;
+            foreach (var t in d.Trash ?? new List<TrashItem>())
+            {
+                if (t.Note != null) yield return t.Note;
+                if (t.Subject != null) foreach (var n in t.Subject.Notes ?? new List<Note>()) yield return n;
+            }
+        }
+
+        /// After reading data.json: notes without inline text read theirs from notes\ when first needed.
+        /// Returns whether any note had its text inline (a data file from before 2.0 beta 4, or a backup).
+        static bool AttachFiles(AppData d)
+        {
+            bool inline = false;
+            foreach (var n in AllNotes(d))
+            {
+                if (n.RtfLoaded) inline = true;
+                else n.RtfFile = NoteFile(n.Id);
+            }
+            return inline;
+        }
         static string BackupPath { get { return Path.Combine(Folder, "data.backup.json"); } }
 
         // Building a serializer reflects over every data class, so one is made and reused.
@@ -563,6 +637,9 @@ namespace StudyNotes
                         var d = (AppData)Ser().ReadObject(fs);
                         if (d != null)
                         {
+                            fs.Dispose();
+                            if (AttachFiles(d) && p == FilePath && !File.Exists(OldFormatCopy))
+                                try { File.Copy(FilePath, OldFormatCopy); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                             d.Fix();
                             if (failed) LoadProblem = "the copy from just before the last save";
                             return d;
@@ -622,25 +699,43 @@ namespace StudyNotes
             return list.OrderByDescending(x => x.Key).ToList();
         }
 
-        /// Copies data.json the first time it's called on a new day, and drops the oldest copies.
-        /// Each copy is the notes as they were at the start of that day.
-        public static void DailyBackup()
+        /// Writes a full backup (every note's text inline) the first time it's called on a new day, and drops
+        /// the oldest copies. Each copy is the notes as they were at the start of that day. It's written on a
+        /// worker thread, because a notebook with pictures can take a moment.
+        public static void DailyBackup(AppData data)
         {
             string today = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-            if (backedUpOn == today) return;
+            if (backedUpOn == today || data == null) return;
             backedUpOn = today;
-            Flush();
-            try
+            string path = Path.Combine(BackupFolder, "auto-" + today + ".studynotes");
+            if (File.Exists(path)) return;
+            var t = new System.Threading.Thread(() => WriteDailyBackup(data, path)) { IsBackground = true, Name = "Daily backup", Priority = System.Threading.ThreadPriority.BelowNormal };
+            dailyThread = t;
+            t.Start();
+        }
+
+        static System.Threading.Thread dailyThread;
+
+        /// Waits for a daily backup that's being written (before closing).
+        public static void FlushDaily() { var t = dailyThread; if (t != null) t.Join(30000); }
+
+        static void WriteDailyBackup(AppData data, string path)
+        {
+            for (int tries = 0; tries < 20; tries++)
             {
-                string path = Path.Combine(BackupFolder, "auto-" + today + ".studynotes");
-                if (!File.Exists(FilePath) || File.Exists(path)) return;
-                Directory.CreateDirectory(BackupFolder);
-                File.Copy(FilePath, path + ".tmp", true);
-                File.Move(path + ".tmp", path);
-                foreach (var old in DailyBackups().Skip(KeepDays)) File.Delete(old.Value);
+                try
+                {
+                    Directory.CreateDirectory(BackupFolder);
+                    Write(data, path + ".tmp");
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(path + ".tmp", path);
+                    foreach (var old in DailyBackups().Skip(KeepDays)) File.Delete(old.Value);
+                    return;
+                }
+                catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); return; }
+                catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); return; }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Daily backup retried: " + ex.Message); System.Threading.Thread.Sleep(50); }
             }
-            catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
-            catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Daily backup failed: " + ex.Message); }
         }
 
         /// The data as JSON bytes, the same as data.json.
@@ -670,6 +765,7 @@ namespace StudyNotes
                 d = Ser().ReadObject(fs) as AppData;
             // DataContract skips initializers, so a JSON file that isn't ours has no subject list
             if (d == null || d.Subjects == null) throw new InvalidDataException("This isn't a Study Notes backup.");
+            AttachFiles(d);
             d.Fix();
             return d;
         }
@@ -728,23 +824,74 @@ namespace StudyNotes
             }
         }
 
+        static bool cleaned;
+
+        /// Writes the text of every note that changed since it was last read or written. False if one failed.
+        static bool WriteNotes(AppData data)
+        {
+            var notes = AllNotes(data).ToList();   // throws if the UI changes a list meanwhile: the save is retried
+            bool made = false, ok = true;
+            foreach (var n in notes)
+            {
+                string r = n.RtfToWrite;
+                if (r == null) continue;
+                if (!made) { Directory.CreateDirectory(NotesFolder); made = true; }
+                string path = NoteFile(n.Id), tmp = path + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, r, new UTF8Encoding(false));
+                    if (File.Exists(path)) File.Replace(tmp, path, null, true); else File.Move(tmp, path);
+                    n.Written(r);
+                }
+                catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Note not saved: " + ex.Message); ok = false; }
+                catch (UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine("Note not saved: " + ex.Message); ok = false; }
+            }
+            return ok;
+        }
+
+        /// Once a session, after a good save: removes files of notes that are gone for good and leftovers of
+        /// interrupted writes. A file only goes once it's unused and over a month old, and never after a start
+        /// that had to fall back to an older copy (the files may be all that's left of the newest notes).
+        static void CleanNotes(AppData data)
+        {
+            try
+            {
+                if (LoadProblem != null || !Directory.Exists(NotesFolder)) return;
+                var cutoff = DateTime.Now.AddDays(-TrashItem.Days);
+                var keep = new HashSet<string>(AllNotes(data).ToList().Select(n => NoteFile(n.Id)), StringComparer.OrdinalIgnoreCase);
+                foreach (var f in Directory.GetFiles(NotesFolder))
+                    if (f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".rtf", StringComparison.OrdinalIgnoreCase) && !keep.Contains(f) && File.GetLastWriteTime(f) < cutoff)
+                        File.Delete(f);
+            }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine("Clean-up skipped: " + ex.Message); }
+        }
+
         static bool WriteNow(AppData data)
         {
             try
             {
                 Directory.CreateDirectory(Folder);
+                // notes first: data.json must never be newer than the notes it leaves out
+                if (!WriteNotes(data)) return true;   // a note couldn't be written: keep the old data.json; the next save tries again
                 string tmp = FilePath + ".tmp";
-                Write(data, tmp);
+                light = true;
+                try { Write(data, tmp); }
+                finally { light = false; }
+                bool replaced = false;
                 if (File.Exists(FilePath))
                 {
                     // one step: the old data.json becomes the backup and the new file takes its place
-                    try { File.Replace(tmp, FilePath, BackupPath, true); return true; }
+                    try { File.Replace(tmp, FilePath, BackupPath, true); replaced = true; }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
-                    File.Copy(FilePath, BackupPath, true);
-                    File.Delete(FilePath);
+                    if (!replaced)
+                    {
+                        File.Copy(FilePath, BackupPath, true);
+                        File.Delete(FilePath);
+                    }
                 }
-                File.Move(tmp, FilePath);
+                if (!replaced) File.Move(tmp, FilePath);
+                if (!cleaned) { cleaned = true; CleanNotes(data); }
                 return true;
             }
             catch (IOException ex) { System.Diagnostics.Debug.WriteLine("Save failed: " + ex.Message); return true; }

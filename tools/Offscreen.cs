@@ -50,7 +50,7 @@ static class Off
         f = new OffForm { StartPosition = FormStartPosition.Manual };
         f.Location = new Point(-7000, -7000);
         f.Size = new Size(1500, 950);
-        var steps = new Action[] { Setup, () => Shot(f, "1-page"), Picker, CoverPick, () => Shot(f, "5-subpage"), Exports, Logic, Hover, Dark, Picker2, () => { f.Close(); } };
+        var steps = new Action[] { Setup, () => Shot(f, "1-page"), Picker, CoverPick, () => Shot(f, "5-subpage"), Exports, Logic, Search, () => { ((ToolStripTextBox)Field("searchBox")).Text = ""; }, Hover, Dark, Picker2, () => { f.Close(); } };
         int i = 0;
         var t = new Timer { Interval = 1500 };
         t.Tick += (s, e) => { t.Stop(); try { steps[i++](); t.Start(); } catch (Exception ex) { Console.WriteLine(ex); t.Stop(); f.Close(); } if (i >= steps.Length) t.Stop(); };
@@ -191,5 +191,25 @@ static class Off
         Call("SelectNote", n);
         Application.DoEvents();
         Shot(f, "6-dark");
+    }
+
+    // 2.0 beta 4: each note's text in notes\<id>.rtf, and search results that show the matching text
+    static void Search()
+    {
+        var data = (AppData)Field("data");
+        Storage.Save(data); Storage.Flush();
+        var json = File.ReadAllText(Storage.FilePath);
+        int withText = Storage.AllNotes(data).Count(x => x.Rtf != null);
+        Check("storage: a file for each note with text (" + withText + ")", withText >= 2 && Directory.GetFiles(Storage.NotesFolder, "*.rtf").Length == withText);
+        Check("storage: data.json leaves the note text out", !json.Contains("highlight2") && json.Contains("Cell biology"));
+        var again = Storage.Load();
+        var bio = again.Subjects.SelectMany(x => x.Notes).First(x => x.Title == "Cell biology");
+        Check("storage: text reads back from its file", bio.Rtf != null && bio.Rtf.Contains("highlight2"));
+        ((ToolStripTextBox)Field("searchBox")).Text = "unit life";
+        Application.DoEvents();
+        var nav = (NavTree)Field("nav");
+        Check("search: words passed to the sidebar", nav.SearchWords != null && nav.SearchWords.Length == 2);
+        Check("search: snippet starts near the match", NavTree.Snippet(new string('x', 60) + " the unit of life", new[] { "unit" }).StartsWith("\u2026"));
+        Shot(f, "10-search");
     }
 }

@@ -68,7 +68,7 @@ namespace StudyNotes
             data = Storage.Load();
             Step("Checking everything is in order...");
             if (Storage.LoadProblem != null) Storage.Save(data);    // the unreadable file was put aside
-            Storage.DailyBackup();
+            Storage.DailyBackup(data);
             Step("Getting your notes ready...");
             Cards.ReverseAll = data.Settings.ReverseCards;
             Theme.Load(data.Settings);
@@ -685,6 +685,7 @@ namespace StudyNotes
             data.Settings.LastNoteId = curNote == null ? null : curNote.Id;
             Storage.Save(data);
             Storage.Flush();
+            Storage.FlushDaily();
             if (notify != null) { notify.Visible = false; notify.Dispose(); }
         }
 
@@ -747,13 +748,32 @@ namespace StudyNotes
                 string tag = tagBox.SelectedIndex > 0 ? ((string)tagBox.SelectedItem).Split(' ')[0].TrimStart('#') : null;
                 results = data.Subjects.SelectMany(s => s.Notes).Where(n =>
                 {
-                    string hay = (n.Title + "\n" + n.PlainText).ToLowerInvariant();
+                    string hay = SearchText(n);
                     if (words.Any(w => !hay.Contains(w))) return false;
                     if (tag != null && !n.Tags().Contains(tag)) return false;
                     return true;
-                }).OrderByDescending(n => n.Modified).ToList();
+                })
+                // notes with the words in their title first, then the newest
+                .OrderByDescending(n => words.Length > 0 && words.All(w => (n.Title ?? "").ToLowerInvariant().Contains(w)))
+                .ThenByDescending(n => n.Modified).ToList();
+                nav.SearchWords = words;
             }
+            else nav.SearchWords = null;
             nav.Rebuild(data, results);
+        }
+
+        // Lowercased title and text of each note, made once per change rather than for every note at every key.
+        sealed class SearchEntry { public string Title, Plain, Low; }
+        readonly Dictionary<Note, SearchEntry> searchCache = new Dictionary<Note, SearchEntry>();
+
+        string SearchText(Note n)
+        {
+            SearchEntry c;
+            if (searchCache.TryGetValue(n, out c) && ReferenceEquals(c.Title, n.Title) && ReferenceEquals(c.Plain, n.PlainText)) return c.Low;
+            if (searchCache.Count > 5000) searchCache.Clear();
+            c = new SearchEntry { Title = n.Title, Plain = n.PlainText, Low = (n.Title + "\n" + n.PlainText).ToLowerInvariant() };
+            searchCache[n] = c;
+            return c.Low;
         }
 
         void RefreshSubjects() { RefreshNav(); }
@@ -2541,7 +2561,7 @@ namespace StudyNotes
 
         void TimerTick()
         {
-            Storage.DailyBackup();      // the app was left open past midnight
+            Storage.DailyBackup(data);      // the app was left open past midnight
             if (timerRunning)
             {
                 secondsLeft--;

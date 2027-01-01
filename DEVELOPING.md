@@ -61,6 +61,7 @@ the subject), and `Pages.Swap` makes a change appear at once (switching notes).
 - The sidebar only inserts and removes the rows that changed, and paints itself double-buffered.
 - Home rebuilds its cards only when something was saved since it was last built (`Storage.Version`).
 - To time things, run a harness like tools/Offscreen.cs with Stopwatch around reflected calls.
+- tools/StorageTest.cs checks the storage (notes in their own files, converting old data, backups, clean-up) and times a big notebook. Build and run it like Offscreen.cs, without the Windows Forms references.
 
 ## Tables, callouts and folding
 Tables and callout boxes are RichEdit tables inside the note's RTF (a callout is a one-cell
