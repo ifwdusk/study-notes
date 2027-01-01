@@ -54,6 +54,9 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 | SplitView.cs | `Pane` (one editor with its title), split view, `LayoutEditor`/`SetEditorRect` |
 | Sidebar.cs | `NavTree`: the sidebar (Home row, subjects that open to topics and notes, search results, drag and drop) |
 | Home.cs | `HomeView`: the Home page, its widget cards and Customize mode; talks to MainForm through `IHomeHost` |
+| HomeBlocks.cs | `HomeView` part: user blocks (`AppData.HomeBlocks`), the + Add menu, block builders, `kept` controls, card drag and drop (`FindDrop`/`EndDrag`, `DragGhost`), `NoteLinksDialog`, `CountdownDialog` |
+| BlockHandles.cs | MainForm part: the editor's block handles (+ and six-dot grip in the left margin): `BlockOf`, `MoveBlock`, `RemoveText`, `ShowBlockMenu`, `TurnInto`, `DuplicateBlock`, `DeleteBlock` |
+| Reset.cs | MainForm part: `ResetEverything` (File > Reset Study Notes) and `ResetDialog` |
 | Theme.cs | Palettes, accents, fonts, icon glyphs, custom renderer, dark title bar and scrollbars |
 | Appearance.cs | Customize window (Ctrl+,) and the toolbar Theme quick picker |
 | Updater.cs | GitHub release check, What's New dialog, download and install, `AppVersion` |
@@ -155,10 +158,23 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   are saved. Left clicks are handled in `NavTree.WndProc` before the native list selects the row
   (otherwise every click looked like a click on the selected row and toggled it). `ShowNote/ShowSubject/
   ShowTopic/ShowHome` select quietly; user picks raise `NoteChosen` etc. `Note.Pinned` puts it on Home.
-- **Home**: `Settings.HomeWidgets` lists the cards in order (`"id"` or `"id:wide"`; null = `HomeView.DefaultWidgets`),
+- **Home**: `Settings.HomeWidgets` lists the cards in order (`"id"`, `"id:wide"` or `"id:cN"` = put in column N; null = `HomeView.DefaultWidgets`),
   plus HomeName, HomeMessage, HomeGoal (0 = 60), HomeColumns (0 = auto), HomeRecent (0 = 6), HomeOnStart.
   The scratchpad is `AppData.HomeNote`. HomeView rebuilds its cards when it becomes visible (so after a
   page closes) and on theme change. Switching to and from Home uses `Pages.Crossfade`.
+- **Home blocks (2.0 beta 3)**: `AppData.HomeBlocks` (`HomeBlock`: Id `block-xxxxxxxx`, Kind text/heading/sticky/todo/links/picture/countdown/divider,
+  Title, Text, Color = HighlightNames index, Date, NoteIds, Todos, Picture = base64 JPEG). Their ids go in HomeWidgets like widgets;
+  blocks missing from the layout are appended. Text boxes are `kept` (keyed `blockId|role`) so a rebuild doesn't lose focus; closures look the
+  block up by id (a restore replaces the objects). Text blocks grow by resizing the card and `Arrange(false)`, never a rebuild. A drop saves
+  every normal card with the column it's shown in (`:cN`), so the others stay put. Headings/dividers are `Bare` (no card) outside Customize.
+  The drag starts from the card's grip (or anywhere on it in Customize); HomeView takes the capture and gets the mouse up.
+- **Block handles (2.0 beta 3)**: hovering a note line shows + and a grip in the left margin (`HandleRects`, left of the fold arrow on headings);
+  the margin minimum is 66 px (40 in split view) so they fit. A block is a line, or a whole table/callout (consecutive rows). RichEdit won't delete
+  the paragraph break just before a table, so `RemoveText` removes the break before the block instead. Moves and edits are one undo step
+  (`BeginStep`). Off via View > Block handles (`Settings.NoBlockHandles`). `NoteEditor.ForceCursor` overrides the cursor during a drag.
+- **Reset (2.0 beta 3)**: File > Reset Study Notes offers a `before-reset-<time>.studynotes` backup (ticked by default; the button needs a click,
+  not Enter), then clears every data list, gives new Settings (keeping only window size), deletes `history`, `backups` and data.backup.json, and runs
+  `RunWelcome(false)` (no update check). Skipping that welcome still makes the guide note, as on a first run.
 - The single-instance mutex includes a hash of `STUDYNOTES_DATA` when it's set, so a test copy runs beside
   the owner's real app. Without the variable the name is unchanged (older versions and the updater rely on it).
 - **Pomodoro**: FocusMinutes/BreakMinutes/LongBreakMinutes plus (beta 5) LongBreakEvery (0 = 4), BreaksWait
@@ -342,7 +358,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest beta: **v2.0-beta.2** (30 Dec 2026): loading screen and busy covers, new first-run welcome, and speed work (background
   saving, fast snapshots, sidebar row diffing and double-buffering, one-animation card changes). README links to it.
   v2.0-beta.1 before it: pages, export everything to Word/PDF, export/import as a code.
-  Next: 2.0 beta 3 = block handles (see 2.0 plan; groups 2-4 each moved one beta later).
+  Next: 2.0 beta 3 = block handles, plus (owner's request) a full reset and Home blocks you drag anywhere. Written and committed,
+  not published yet; tested off-screen (block harness 26 checks, Home/reset harness 21 checks, Offscreen 13, welcome 10), nothing clicked by hand.
 - Program.cs currently says 2.0.0-beta.2.
 - 2.0 beta 2 was tested off-screen (tools/Offscreen.cs 13 checks, a welcome harness 10 checks, a timing harness); nothing clicked by hand.
 - 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.

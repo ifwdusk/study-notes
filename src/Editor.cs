@@ -29,6 +29,8 @@ namespace StudyNotes
         public event Action PastingPlain;
         /// Shows a hand over checklist boxes and fold arrows.
         public bool HandCursor;
+        /// A cursor shown everywhere over the editor while set (dragging a block).
+        public Cursor ForceCursor;
         /// The left edge of the text (the format rectangle); clicks left of it go to MarginDown.
         public int TextLeft, TextRight;
         /// The empty margin on each side of the text, set by the layout.
@@ -173,6 +175,7 @@ namespace StudyNotes
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == 0x0020 /* WM_SETCURSOR */ && ForceCursor != null) { Cursor.Current = ForceCursor; m.Result = (IntPtr)1; return; }
             if (m.Msg == 0x0020 /* WM_SETCURSOR */ && PaintCursor != null && ((long)m.LParam & 0xFFFF) == 1 /* HTCLIENT */) { Cursor.Current = PaintCursor; m.Result = (IntPtr)1; return; }
             if (m.Msg == 0x0020 /* WM_SETCURSOR */ && HandCursor) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
             if ((m.Msg == 0x0201 /* WM_LBUTTONDOWN */ || m.Msg == 0x0203 /* WM_LBUTTONDBLCLK */) && MarginDown != null)

@@ -153,6 +153,7 @@ namespace StudyNotes
                 Item("Import from a code...", Keys.None, ImportCode),
                 BuildDailyMenu(),
                 Item("Open data folder", Keys.None, () => { Directory.CreateDirectory(Storage.Folder); Process.Start("explorer.exe", "\"" + Storage.Folder + "\""); }),
+                Item("Reset Study Notes...", Keys.None, ResetEverything),
                 new ToolStripSeparator(),
                 Item("Exit", Keys.Alt | Keys.F4, Close),
             });
@@ -237,6 +238,7 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 CheckItem("Check spelling", Keys.None, () => !data.Settings.NoSpellCheck, ToggleSpelling),
                 CheckItem("Maths as you type (x^2, \\pi)", Keys.None, () => !data.Settings.NoMathTyping, () => { data.Settings.NoMathTyping = !data.Settings.NoMathTyping; Storage.Save(data); }),
+                CheckItem("Block handles (+ and grip beside each line)", Keys.None, () => !data.Settings.NoBlockHandles, () => { data.Settings.NoBlockHandles = !data.Settings.NoBlockHandles; Storage.Save(data); ClearHandle(); }),
                 CheckItem("Quick insert menu (type /)", Keys.None, () => !data.Settings.NoSlashMenu, () => { data.Settings.NoSlashMenu = !data.Settings.NoSlashMenu; Storage.Save(data); }),
                 CheckItem("Close brackets and quotes as you type", Keys.None, () => !data.Settings.NoAutoPairs, () => { data.Settings.NoAutoPairs = !data.Settings.NoAutoPairs; Storage.Save(data); }),
                 CheckItem("Markdown typing (- , [] , **bold**)", Keys.None, () => !data.Settings.NoMarkdownTyping, () => { data.Settings.NoMarkdownTyping = !data.Settings.NoMarkdownTyping; Storage.Save(data); }),
@@ -1406,6 +1408,7 @@ namespace StudyNotes
             data.PlanDone = b.PlanDone;
             data.Mistakes = b.Mistakes;
             data.HomeNote = b.HomeNote;
+            data.HomeBlocks = b.HomeBlocks;
             data.Trash = b.Trash;
             if (b.Dictionary != null && b.Dictionary.Count > 0) data.Dictionary = data.Dictionary.Union(b.Dictionary, StringComparer.OrdinalIgnoreCase).ToList();
             CloseSplit();

@@ -45,7 +45,10 @@ namespace StudyNotes
             CheckForUpdates(true);
         }
 
-        void RunWelcome()
+        /// startup: after the welcome, say if the notes were recovered and check for updates.
+        void RunWelcome() { RunWelcome(true); }
+
+        void RunWelcome(bool startup)
         {
             while (true)
             {
@@ -75,6 +78,7 @@ namespace StudyNotes
                 }
                 break;
             }
+            if (!startup) return;
             TellLoadProblem();
             CheckForUpdates(true);
         }

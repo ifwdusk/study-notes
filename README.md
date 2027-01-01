@@ -15,11 +15,12 @@ Click **More info**, then **Run anyway**.
 
 ## What it does
 
-- **Home page** with today's study time, your streak, cards due, upcoming exams, recent and favourite notes and a scratchpad; customize which cards it shows
+- **Home page** with today's study time, your streak, cards due, upcoming exams, recent and favourite notes and a scratchpad; drag cards anywhere, and add your own text boxes, headings, sticky notes, to-do lists, note links, pictures, countdowns and dividers
 - **Notes** organised by subject and topic in one sidebar (pin notes to the top), with text colours, highlights in six colours, and small comments under any line
 - **Pages** with a colour emoji icon and a cover (gradients, colours or your own picture); put pages inside pages, with a path at the top of each page to get back up, a **Favourites** section in the sidebar, and full width for any page
 - **Pictures** (paste or drag them in) and **checklists** you tick off
 - **Tables**, coloured **callout boxes** (Key idea, Definition, Exam tip, Common mistake) and **equations** (type `x^2` or simple LaTeX)
+- **Block handles**: hover a line for a **+** (opens the / menu on a new line) and a six-dot handle: drag it to move the line, table or box, or click it to turn it into a heading, list or checklist, colour it, duplicate or delete it
 - Type **/** for a quick menu of headings, lists, tables, callouts, flashcards, pictures and dates, or **#**, **##** or **###** and a space for a big, medium or small heading; **right-click** for everything else
 - **Headings that fold** up their section, an **outline** of every heading beside the note, and a word count with reading time
 - **Templates**: Cornell notes, lab report, essay plan, vocabulary list and chapter summary
@@ -42,6 +43,7 @@ Click **More info**, then **Run anyway**.
 - **Pomodoro timer** for focused study sessions, with your own lengths for focus and breaks
 - **Export** one note, or **everything** into one organised Word document or PDF with a contents page
 - **Export as a code**: all your data as one long line of letters and numbers you can paste anywhere, and import on another PC
+- **Reset** (File menu) wipes everything and starts again with the welcome, keeping a backup file first if you like
 - **Back up** everything to one file, and restore it on another PC; a **daily backup** is kept for the last 14 days you used the app
 - **Themes**: 9 light and dark themes, accent colours, fonts and text size
   (Theme button on the toolbar, or Ctrl+, for everything)

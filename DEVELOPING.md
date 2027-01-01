@@ -97,6 +97,9 @@ double-click can edit them.
 - src/SplitView.cs: the editor panes, split view and the editor layout
 - src/Sidebar.cs: the left sidebar (Home, subjects that open to show topics and notes, drag and drop)
 - src/Home.cs: the Home page and its customizable cards
+- src/HomeBlocks.cs: blocks you add to Home (text, heading, sticky, to-do, links, picture, countdown, divider) and dragging cards
+- src/BlockHandles.cs: the + and six-dot handle beside each line of a note (move, turn into, colour, duplicate, delete)
+- src/Reset.cs: File > Reset Study Notes
 - src/PageTop.cs, src/PageTools.cs: page covers and icons, the breadcrumb bar above each page, sub-pages (2.0)
 - src/Emoji.cs: colour emoji (drawn with Direct2D) and the emoji picker
 - src/ExportAll.cs: export everything to Word or PDF, and to/from a code

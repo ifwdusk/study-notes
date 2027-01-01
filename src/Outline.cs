@@ -431,6 +431,7 @@ namespace StudyNotes
             PaintLinks(g);
             PaintFind(g);
             PaintSpelling(g);
+            PaintBlockHandles(g);
         }
 
         // ───────────── outline panel ─────────────

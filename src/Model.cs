@@ -320,6 +320,7 @@ namespace StudyNotes
         [DataMember] public bool ShowOutline;          // the outline panel beside the note
         [DataMember] public bool NoSpellCheck;         // false = misspelled words are underlined
         [DataMember] public bool NoMathTyping;         // false = x^2, H_2 and \alpha turn into maths as you type
+        [DataMember] public bool NoBlockHandles;       // false = + and a grip beside the block under the mouse (2.0 beta 3)
         [DataMember] public bool NoSlashMenu;          // false = typing / opens the quick insert menu
         [DataMember] public bool NoFoldWarning;        // false = warn that folding clears Undo (1.7)
         [DataMember] public int NewCardsPerDay;        // new flashcards a day: 0 = 20, -1 = no limit (1.7)
@@ -352,6 +353,31 @@ namespace StudyNotes
         }
     }
 
+    /// A block the user added to the Home page (2.0 beta 3). Its place is in Settings.HomeWidgets
+    /// under its Id; a block missing from that list is shown at the end (after a restore on another PC).
+    [DataContract]
+    public class HomeBlock
+    {
+        [DataMember] public string Id;      // "block-" + 8 hex
+        [DataMember] public string Kind;    // text, heading, sticky, todo, links, picture, countdown, divider
+        [DataMember] public string Title;
+        [DataMember] public string Text;
+        [DataMember] public int Color;      // sticky notes: a HighlightNames index
+        [DataMember] public string Date;    // countdown: yyyy-MM-dd
+        [DataMember] public List<string> NoteIds;   // links
+        [DataMember] public List<HomeTodo> Todos;   // to-do list
+        [DataMember] public string Picture; // picture: base64 JPEG
+
+        public static string NewId() { return "block-" + Guid.NewGuid().ToString("N").Substring(0, 8); }
+    }
+
+    [DataContract]
+    public class HomeTodo
+    {
+        [DataMember] public string Text;
+        [DataMember] public bool Done;
+    }
+
     [DataContract]
     public class AppData
     {
@@ -364,6 +390,7 @@ namespace StudyNotes
         [DataMember] public string HomeNote;   // the Home page's scratchpad
         [DataMember] public List<TrashItem> Trash = new List<TrashItem>(); // deleted notes and subjects (1.7)
         [DataMember] public List<string> Dictionary = new List<string>();  // words added to the spelling dictionary (1.7)
+        [DataMember] public List<HomeBlock> HomeBlocks = new List<HomeBlock>();  // text, sticky notes, to-dos... on Home (2.0 beta 3)
         public Dictionary<string, CardState> Index; // not saved
 
         public void Fix()
@@ -376,6 +403,8 @@ namespace StudyNotes
             if (Mistakes == null) Mistakes = new List<Mistake>();
             if (Trash == null) Trash = new List<TrashItem>();
             if (Dictionary == null) Dictionary = new List<string>();
+            if (HomeBlocks == null) HomeBlocks = new List<HomeBlock>();
+            HomeBlocks.RemoveAll(b => b == null || string.IsNullOrEmpty(b.Id) || string.IsNullOrEmpty(b.Kind));
             Trash.RemoveAll(t => t == null || t.Note == null && t.Subject == null || t.Expired);
             foreach (var t in Trash) if (t.Subject != null) { if (t.Subject.Notes == null) t.Subject.Notes = new List<Note>(); if (t.Subject.Topics == null) t.Subject.Topics = new List<Topic>(); }
             if (Settings.FocusMinutes <= 0) Settings.FocusMinutes = 25;

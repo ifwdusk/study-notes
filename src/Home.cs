@@ -19,7 +19,7 @@ namespace StudyNotes
     }
 
     /// The Home page: a grid of widgets (cards) that can be added, removed, moved and widened.
-    public class HomeView : Panel, IThemed
+    public partial class HomeView : Panel, IThemed
     {
         public static readonly string[] DefaultWidgets = { "greeting:wide", "today", "upcoming", "recent", "subjects", "actions", "week", "pinned", "weak", "scratch" };
 
@@ -48,6 +48,10 @@ namespace StudyNotes
             host = h;
             AutoScroll = true;
             Tag = "input";
+            DoubleBuffered = true;
+            addButton = Theme.MakeButton("+  Add", false, 100);
+            addButton.Click += (s, e) => ShowAddMenu();
+            Controls.Add(addButton);
             customize = Theme.MakeButton("Customize", false, 120);
             customize.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) Prepare(); };
             customize.Click += (s, e) => SetEditing(!editing);
@@ -59,15 +63,32 @@ namespace StudyNotes
 
         // ─────────── which widgets, in what order ───────────
 
+        /// The cards in order: "id", with ":wide" and/or ":c<column>" after it. Blocks the user added
+        /// that aren't in the list (a restore from another PC) come at the end.
         List<string> Widgets()
         {
             var l = S.HomeWidgets;
             if (l == null) l = new List<string>(DefaultWidgets);
-            return l.Where(x => Names.ContainsKey(Id(x))).ToList();
+            var blocks = Data.HomeBlocks ?? new List<HomeBlock>();
+            var seen = new HashSet<string>();
+            var r = l.Where(x => (Names.ContainsKey(Id(x)) || blocks.Any(b => b.Id == Id(x))) && seen.Add(Id(x))).ToList();
+            foreach (var b in blocks) if (seen.Add(b.Id)) r.Add(Entry(b.Id, DefaultWide(b.Kind), -1));
+            return r;
         }
 
         static string Id(string entry) { int c = entry.IndexOf(':'); return c < 0 ? entry : entry.Substring(0, c); }
-        static bool IsWide(string entry) { return entry.EndsWith(":wide", StringComparison.Ordinal); }
+        static bool IsWide(string entry) { return entry.Split(':').Skip(1).Contains("wide"); }
+        /// The column a card was put in (-1 = not chosen: the shortest column).
+        static int ColOf(string entry)
+        {
+            foreach (var part in entry.Split(':').Skip(1))
+            {
+                int n;
+                if (part.Length > 1 && part[0] == 'c' && int.TryParse(part.Substring(1), out n)) return n;
+            }
+            return -1;
+        }
+        static string Entry(string id, bool wide, int col) { return id + (wide ? ":wide" : "") + (!wide && col >= 0 ? ":c" + col : ""); }
 
         void SaveLayout(List<string> l) { S.HomeWidgets = l; host.SaveData(); }
 
@@ -86,13 +107,14 @@ namespace StudyNotes
             var l = Widgets();
             int i = l.FindIndex(x => Id(x) == id);
             if (i < 0) return;
-            l[i] = IsWide(l[i]) ? id : id + ":wide";
+            l[i] = Entry(id, !IsWide(l[i]), ColOf(l[i]));
             SaveLayout(l);
             Fade(() => RefreshAll(false));    // the card changes width, so it's rebuilt
         }
 
         void Hide(string id)
         {
+            if (BlockOf(id) != null) { DeleteBlock(id); return; }
             var l = Widgets();
             l.RemoveAll(x => Id(x) == id);
             SaveLayout(l);
@@ -121,12 +143,13 @@ namespace StudyNotes
             Action<string, Action> add = (text, act) => { var mi = new ToolStripMenuItem(text); mi.Click += (s, e) => act(); cardMenu.Items.Add(mi); };
             if (c.Id != "settings")
             {
+                if (BlockMenu(c, add)) cardMenu.Items.Add(new ToolStripSeparator());
                 var list = Widgets();
                 int i = list.FindIndex(x => Id(x) == c.Id);
                 if (i > 0) add("Move earlier", () => MoveWidget(c.Id, -1));
                 if (i >= 0 && i < list.Count - 1) add("Move later", () => MoveWidget(c.Id, 1));
                 add(c.Wide ? "Make normal width" : "Make wide", () => ToggleWide(c.Id));
-                add("Hide this card", () => Hide(c.Id));
+                add(BlockOf(c.Id) != null ? "Delete this block" : "Hide this card", () => Hide(c.Id));
                 cardMenu.Items.Add(new ToolStripSeparator());
             }
             add(editing ? "Done customizing" : "Customize Home...", () => SetEditing(!editing));
@@ -136,6 +159,7 @@ namespace StudyNotes
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (dragCard != null) { base.OnMouseUp(e); EndDrag(e.Button == MouseButtons.Left); return; }
             base.OnMouseUp(e);
             if (e.Button != MouseButtons.Right) return;
             if (cardMenu != null) cardMenu.Dispose();
@@ -159,6 +183,8 @@ namespace StudyNotes
                 // (kept between toggles) appears or hides; the rest are just repainted with edit borders
                 Card g;
                 if (cards.TryGetValue("greeting", out g)) MarkStale(g);
+                // headings and dividers lose their card outside Customize, so they're rebuilt too
+                foreach (var kc in cardList) if (kc.Kind == "heading" || kc.Kind == "divider") MarkStale(kc);
                 RefreshAll(false);
                 foreach (var c in cardList) c.Invalidate();
                 AutoScrollPosition = Point.Empty;
@@ -207,7 +233,7 @@ namespace StudyNotes
             var want = Widgets();
             var ids = new HashSet<string>(want.Select(Id));
             foreach (var id in cards.Keys.ToList())
-                if (!ids.Contains(id)) { var c = cards[id]; Controls.Remove(c); if (id == "scratch") c.Controls.Remove(scratchBox); c.Dispose(); cards.Remove(id); }
+                if (!ids.Contains(id)) { var c = cards[id]; Controls.Remove(c); if (id == "scratch") c.Controls.Remove(scratchBox); DropKept(id); c.Dispose(); cards.Remove(id); }
             cardList = new List<Card>();
             foreach (var entry in want)
             {
@@ -215,11 +241,14 @@ namespace StudyNotes
                 Card c;
                 if (!cards.TryGetValue(id, out c))
                 {
-                    c = new Card(this, id, id == "greeting" ? null : Names[id]);
+                    c = new Card(this, id, TitleFor(id));
                     cards[id] = c;
                     Controls.Add(c);
                 }
+                c.Title = TitleFor(id);
+                c.Kind = BlockOf(id) != null ? BlockOf(id).Kind : null;
                 c.Wide = IsWide(entry);
+                c.WantCol = ColOf(entry);
                 cardList.Add(c);
             }
             if (editing && settingsCard == null)
@@ -267,7 +296,9 @@ namespace StudyNotes
             int colW = (avail - gap * (cols - 1)) / cols;
             var scroll = AutoScrollPosition;
             customize.Location = new Point(left + avail - customize.Width, pad / 2 + scroll.Y);
+            addButton.Location = new Point(customize.Left - Px(8) - addButton.Width, customize.Top);
             int top = pad / 2 + customize.Height + Px(8);
+            layLeft = left; layColW = colW; layGap = gap; layCols = cols; layAvail = avail; layTop = top + scroll.Y;
             var heights = new int[cols];
             for (int i = 0; i < cols; i++) heights[i] = top;
 
@@ -281,12 +312,15 @@ namespace StudyNotes
                     int y = heights.Max();
                     int h = rebuild || c.Width != avail || stale.Contains(c) ? Build(c, avail) : c.Height;
                     c.SetBounds(left, y + scroll.Y, avail, h);
+                    c.Col = c.Wide ? -1 : 0;
                     for (int i = 0; i < cols; i++) heights[i] = y + h + gap;
                 }
                 else
                 {
                     int col = 0;
                     for (int i = 1; i < cols; i++) if (heights[i] < heights[col]) col = i;
+                    if (c.WantCol >= 0) col = Math.Min(c.WantCol, cols - 1);
+                    c.Col = col;
                     int h = rebuild || c.Width != colW || stale.Contains(c) ? Build(c, colW) : c.Height;
                     c.SetBounds(left + col * (colW + gap), heights[col] + scroll.Y, colW, h);
                     heights[col] += h + gap;
@@ -314,6 +348,7 @@ namespace StudyNotes
                 case "grades": BuildGrades(c); break;
                 case "scratch": BuildScratch(c); break;
                 case "settings": BuildSettings(c); break;
+                default: BuildBlock(c); break;
             }
             return c.End();
         }
@@ -520,7 +555,7 @@ namespace StudyNotes
 
         void BuildSettings(Card c)
         {
-            c.Line("Use the buttons on each card to move it, make it wide or hide it.", Theme.UiFont(9.5f), Theme.SubText);
+            c.Line("Drag a card to put it anywhere, or use the buttons on it to move it, make it wide or hide it. Add text, sticky notes, to-dos and more with + Add.", Theme.UiFont(9.5f), Theme.SubText);
             c.Gap(10);
             var name = new TextBox { Text = S.HomeName ?? "", Width = Px(180) };
             name.TextChanged += (s, e) => { S.HomeName = name.Text.Trim().Length == 0 ? null : name.Text; host.SaveData(); RefreshCard("greeting"); };
@@ -564,9 +599,8 @@ namespace StudyNotes
         {
             Card c;
             if (!cards.TryGetValue(id, out c)) return;
-            int h = c.Height;
-            Build(c, c.Width);
-            if (c.Height != h) Arrange(false); else c.Invalidate();
+            int h = Build(c, c.Width);
+            if (c.Height != h) { c.Height = h; Arrange(false); } else c.Invalidate();
         }
 
         public void ApplyTheme()
@@ -578,7 +612,7 @@ namespace StudyNotes
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { DropEarly(); scratchSave.Dispose(); if (scratchBox != null && scratchBox.Parent == null) scratchBox.Dispose(); }
+            if (disposing) { DropEarly(); scratchSave.Dispose(); foreach (var kc in kept.Values) if (kc.Parent == null) kc.Dispose(); if (scratchBox != null && scratchBox.Parent == null) scratchBox.Dispose(); }
             base.Dispose(disposing);
         }
 
@@ -588,23 +622,38 @@ namespace StudyNotes
         {
             readonly HomeView home;
             public readonly string Id;
-            readonly string title;
+            public string Title;
+            public string Kind;        // a user block's kind, null for the built-in widgets
             public bool Wide;
+            public int WantCol = -1;   // the column asked for in the layout (-1 = any)
+            public int Col;            // the column it was laid out in (-1 = wide)
             int y, inner, pad, titleH;
             int hot = -1;
 
             public Card(HomeView h, string id, string text)
             {
-                home = h; Id = id; title = text;
+                home = h; Id = id; Title = text;
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             }
 
             int Px(float v) { return (int)Math.Round(v * Theme.Scale(this)); }
             bool Editable { get { return home.editing && Id != "settings"; } }
+            public int Inner { get { return inner; } }
 
             public void ApplyTheme() { BackColor = Fill; Invalidate(); }
 
-            static Color Fill { get { return Theme.Dark ? Theme.Blend(Theme.Text, Theme.Input, 0.045) : Theme.Blend(Theme.Text, Theme.Input, 0.025); } }
+            static Color PlainFill { get { return Theme.Dark ? Theme.Blend(Theme.Text, Theme.Input, 0.045) : Theme.Blend(Theme.Text, Theme.Input, 0.025); } }
+            /// Headings and dividers are drawn straight on the page, without a card around them.
+            public bool Bare { get { return (Kind == "heading" || Kind == "divider") && !home.editing; } }
+            public Color Fill
+            {
+                get
+                {
+                    if (Bare) return home.BackColor;
+                    var b = Kind == "sticky" ? home.BlockOf(Id) : null;
+                    return b != null ? Theme.HighlightColor(Math.Max(0, Math.Min(Theme.HighlightNames.Length - 1, b.Color))) : PlainFill;
+                }
+            }
 
             public void Begin(int width)
             {
@@ -612,10 +661,10 @@ namespace StudyNotes
                 foreach (Control c in Controls.Cast<Control>().ToList())
                 {
                     Controls.Remove(c);
-                    if (c != home.scratchBox) c.Dispose();
+                    if (c != home.scratchBox && !home.IsKept(c)) c.Dispose();
                 }
                 pad = Px(18);
-                titleH = title != null || Editable ? Px(46) : pad;
+                titleH = Title != null || Editable ? Px(46) : Kind == "heading" || Kind == "divider" ? Px(6) : pad;
                 inner = width - 2 * pad;
                 y = titleH;
                 BackColor = Fill;
@@ -706,22 +755,39 @@ namespace StudyNotes
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 base.OnMouseMove(e);
+                if (home.PressMove(this, e)) return;
+                bool g = GripRect.Contains(e.Location);
+                if (!hovered || g != gripHot) { hovered = true; gripHot = g; Invalidate(); }
                 int h = -1;
                 if (Editable) for (int i = 0; i < 4; i++) if (EditRect(i).Contains(e.Location)) h = i;
-                if (h != hot) { hot = h; Invalidate(); Cursor = h >= 0 ? Cursors.Hand : Cursors.Default; }
+                if (h != hot) { hot = h; Invalidate(); }
+                Cursor = h >= 0 ? Cursors.Hand : gripHot || Editable ? Cursors.SizeAll : Cursors.Default;
             }
 
-            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (hot >= 0) { hot = -1; Invalidate(); } }
+            bool hovered, gripHot;
+
+            /// The six-dot grip at the top left, shown on hover: drag it to move the card.
+            public Rectangle GripRect { get { return new Rectangle(Px(2), Px(12), Math.Max(Px(12), pad - Px(4)), Px(24)); } }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                // still over the card (on one of its controls): keep the grip
+                if (ClientRectangle.Contains(PointToClient(Cursor.Position))) return;
+                if (hot >= 0 || hovered) { hot = -1; hovered = false; gripHot = false; Invalidate(); }
+            }
 
             protected override void OnMouseDown(MouseEventArgs e)
             {
                 base.OnMouseDown(e);
                 if (Editable && e.Button == MouseButtons.Left && hot >= 0) home.Prepare();
+                else if (e.Button == MouseButtons.Left && Id != "settings" && (Editable || GripRect.Contains(e.Location))) home.Press(this, e.Location);
             }
 
             protected override void OnMouseUp(MouseEventArgs e)
             {
                 base.OnMouseUp(e);
+                home.Release();
                 if (e.Button == MouseButtons.Right) home.CardMenu(this, e.Location);
             }
 
@@ -740,12 +806,32 @@ namespace StudyNotes
                     }
             }
 
+            void PaintGrip(Graphics g, float k)
+            {
+                var r = GripRect;
+                if (gripHot) Theme.FillRound(g, r, 4 * k, Theme.HoverOn(Fill));
+                using (var b = new SolidBrush(Theme.SubText))
+                {
+                    float d = Math.Max(2.4f, 2.6f * k), cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+                    for (int row = -1; row <= 1; row++)
+                        for (int col = 0; col < 2; col++)
+                            g.FillEllipse(b, cx + (col == 0 ? -3f : 3f) * k - d / 2, cy + row * 5f * k - d / 2, d, d);
+                }
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
                 float k = Theme.Scale(this);
                 var bg = home.BackColor;
                 g.Clear(bg);
+                if (Bare)
+                {
+                    if (Kind == "divider")
+                        using (var pen = new Pen(Theme.Border, Math.Max(1f, k))) g.DrawLine(pen, pad, Height / 2, Width - pad, Height / 2);
+                    if (hovered && Id != "settings") PaintGrip(g, k);
+                    return;
+                }
                 var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 using (var path = Theme.Round(r, Math.Max(Theme.Radius(this), 2 * k) * 1.5f))
@@ -758,10 +844,13 @@ namespace StudyNotes
                     }
                 }
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
-                string t = title ?? (Editable ? Names[Id] : null);
+                if (Kind == "divider")
+                    using (var pen = new Pen(Theme.Border, Math.Max(1f, k))) g.DrawLine(pen, pad, Height / 2 + Px(10), Width - pad, Height / 2 + Px(10));
+                string t = Title ?? (Editable ? home.NameOf(Id) : null);
                 if (t != null)
                     TextRenderer.DrawText(g, t, Theme.PaintFont(10.5f, FontStyle.Bold), new Rectangle(pad, Px(10), Width - 2 * pad, Px(28)), Theme.Text, Fill,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                if (hovered && Id != "settings" && !Editable) PaintGrip(g, k);
                 if (!Editable) return;
                 for (int i = 0; i < 4; i++)
                 {

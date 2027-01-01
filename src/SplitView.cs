@@ -75,6 +75,8 @@ namespace StudyNotes
             ed.KeyDown += (s, e) =>
             {
                 if (ed != editor) return;
+                ClearHandle();      // block handles hide while typing
+                if (e.KeyCode == Keys.Escape && gripDown) { EndBlockDrag(); e.SuppressKeyPress = true; return; }
                 if (e.KeyCode == Keys.Apps || e.KeyCode == Keys.F10 && e.Shift)
                 {
                     var pt = editor.GetPositionFromCharIndex(editor.SelectionStart);
@@ -85,10 +87,12 @@ namespace StudyNotes
                 EditorKeyDown(s, e);
             };
             ed.KeyPress += (s, e) => { if (ed == editor) EditorKeyPress(s, e); };
-            ed.MouseMove += (s, e) => { if (ed == editor) { EditorMouseMove(s, e); FoldHoverAt(e.Location); } };
+            ed.MouseMove += (s, e) => { if (ed == editor) { if (BlockMouseMove(e.Location)) return; EditorMouseMove(s, e); FoldHoverAt(e.Location); BlockHoverAt(e.Location); } };
+            ed.MouseCaptureChanged += (s, e) => { if (ed == editor && gripDown && !ed.Capture) EndBlockDrag(); };
             ed.MouseUp += (s, e) =>
             {
                 if (ed != editor) return;
+                if (BlockMouseUp(e)) return;
                 EditorMouseUp(s, e);
                 if (e.Button == MouseButtons.Right) ShowEditorMenu(e.Location);
             };
@@ -101,14 +105,14 @@ namespace StudyNotes
                 e.Effect = p.Note != null && files != null && files.Any(Pictures.IsPictureFile) ? DragDropEffects.Copy : DragDropEffects.None;
             };
             ed.DragDrop += (s, e) => { Activate(p); EditorDragDrop(s, e); };
-            ed.MouseLeave += (s, e) => { if (ed == editor) { ClearCommentShade(); SetFoldHover(-1); } };
-            ed.VScroll += (s, e) => { if (ed == editor) { ClearCommentShade(); CloseSlash(); if (outline != null) outline.SyncCurrent(); } };
+            ed.MouseLeave += (s, e) => { if (ed == editor) { if (!gripDown) { ClearCommentShade(); ClearHandle(); } SetFoldHover(-1); } };
+            ed.VScroll += (s, e) => { if (ed == editor) { if (!blockDrag) { ClearHandle(); ClearCommentShade(); } CloseSlash(); if (outline != null) outline.SyncCurrent(); } };
             ed.SelectionChanged += (s, e) => { if (ed == editor && !loading) { SlashCaretMoved(); if (outline != null) outline.SyncCurrent(); } };
             ed.LostFocus += (s, e) => { if (ed == editor) CloseSlash(); };
             ed.LinkClicked += (s, e) => { try { Process.Start(e.LinkText); } catch { } };
             ed.Resize += (s, e) => SetEditorRect(ed);
             ed.Overlay += g => { if (ed == editor) PaintEditorOverlay(g); else if (p.Note != null) PaintLinks(g, ed, p.Note, LinkSpansOf(ed.Raw)); };
-            ed.MarginDown += pt => { Activate(p); FoldClick(pt); };
+            ed.MarginDown += pt => { Activate(p); if (!BlockHandleDown(pt)) FoldClick(pt); };
 
             p.Empty = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Tag = "sub", Font = Theme.UiFont(12f), Text = "No note selected." };
             p.Head.Controls.Add(p.Gap);
@@ -296,7 +300,8 @@ namespace StudyNotes
         void LayoutPane(Pane p, int width)
         {
             float k = Theme.Scale(this);
-            int min = (int)((SplitOpen ? 28 : 44) * k);
+            // room in the margin for the block handles and a heading's fold arrow (2.0 beta 3)
+            int min = (int)((SplitOpen ? 40 : 66) * k);
             int side = Math.Max(min, (width - MaxColumn(width, NoteOf(p))) / 2);
             p.Editor.Side = side;
             p.Banner.Side = side;
