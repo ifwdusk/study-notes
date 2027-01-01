@@ -351,6 +351,24 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 3. Databases: pages of rows (each row a page) with properties (Status, Date, Tags, Subject), viewed as Table, Board (kanban), Gallery.
 4. More blocks: toggle lists, quotes, code blocks, block colours, @mentions of dates and pages, Ctrl+Alt+1/2/3 turn-into keys.
 
+## To do (in order; tick off or remove items as they ship)
+- [ ] **2.0 beta 4: Databases** (2.0 plan group 3)
+  - A database is a page whose content is rows; each row is its own page (opens like a note, can hold text, cards, sub-pages).
+  - Properties per database: Status (options with colours), Date, Tags (multi-select), Subject, plus text, number and checkbox.
+    Add, rename, reorder, hide and delete properties; Status/Tags options are editable.
+  - Views: **Table** (inline-editable cells, sort, filter, column widths), **Board** (kanban grouped by Status or any select;
+    drag cards between columns), **Gallery** (cards with the row's cover/icon). Several saved views per database, switched by tabs.
+  - Create from the sidebar (+ menu), the / menu ("Database") and Home (+ Add). Databases and rows show in the sidebar tree,
+    search, quick open (Ctrl+P), links (`[[Row title]]`), export everything and backups/codes.
+  - Data: store in the model with DataContract (null/0/false = default), run migrations in AppData.Fix, keep Trash/History
+    working for rows. Use the themed inputs (PickBox, DateBox, NumberBox, TextField), never stock ones.
+  - Tests: an off-screen harness like scratch `h/H.cs` (add database, rows, properties, switch views, drag on the board, save/reload).
+- [ ] **2.0 beta 5: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
+  pages, Ctrl+Alt+1/2/3 turn-into keys.
+- [ ] **2.0 stable**: after the betas, release 2.0 with everything; update README features and the What's New notes.
+- [ ] Check by hand (never clicked, only off-screen): the Home picture block (file picker), note links/countdown dialogs,
+  dragging Home cards with a real mouse, block handle drag in split view, Reset from the File menu.
+
 ## Release state (update after every release)
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
