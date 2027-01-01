@@ -383,6 +383,10 @@ The owner said items don't each need their own beta: bundle several into one bet
   - Tests: an off-screen harness like scratch `h/H.cs` (add database, rows, properties, switch views, drag on the board, save/reload).
 - [ ] **2.0 beta 6: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
   pages, Ctrl+Alt+1/2/3 turn-into keys.
+- [ ] **UI overhaul + easier adding** (owner, Jan 2027; bundle into a 2.0 beta): make the whole UI look and feel way better (a
+  consistent, more polished design across the main window, sidebar, pages, study pages and dialogs), and make adding assignments,
+  homework, exams and similar things much smoother and quicker (fewer steps and dialogs, add from anywhere, e.g. a quick-add box or
+  typing "Essay due Friday"). Ask the owner which parts bother them most before starting.
 - [ ] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
   out into its own window (the one exception to "no separate windows").
 - [ ] **2.0 beta 8: Smarter scheduling**: FSRS replaces SM-2 (history carries over; a setting switches back), 30-day review forecast,
