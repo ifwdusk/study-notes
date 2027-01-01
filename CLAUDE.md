@@ -355,12 +355,14 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
   Same code as beta 2. v1.8 before it had find/replace, quick open, daily backups, links, picture cards and grades.
-- Latest beta: **v2.0-beta.2** (30 Dec 2026): loading screen and busy covers, new first-run welcome, and speed work (background
-  saving, fast snapshots, sidebar row diffing and double-buffering, one-animation card changes). README links to it.
-  v2.0-beta.1 before it: pages, export everything to Word/PDF, export/import as a code.
-  Next: 2.0 beta 3 = block handles, plus (owner's request) a full reset and Home blocks you drag anywhere. Written and committed,
-  not published yet; tested off-screen (block harness 26 checks, Home/reset harness 21 checks, Offscreen 13, welcome 10), nothing clicked by hand.
-- Program.cs currently says 2.0.0-beta.2.
+- Latest beta: **v2.0-beta.3** (1 Jan 2027): block handles (+ and six-dot grip beside each note line), Home blocks (text, heading, sticky,
+  to-do, links, picture, countdown, divider) and dragging Home cards anywhere, and File > Reset Study Notes. README links to it.
+  v2.0-beta.2 before it: loading screen and busy covers, new first-run welcome, speed work. v2.0-beta.1: pages, export everything, codes.
+  Next: 2.0 beta 4 = databases (see 2.0 plan).
+- 2.0 beta 3 was tested off-screen (block harness 26 checks, Home/reset harness 21, Offscreen 13, welcome 10); nothing clicked by hand.
+  The picture block (file picker) was not exercised. Its release commit message came out as "...beta 3nCo-Authored-By...": when calling
+  publish.ps1 from bash, don't put a PowerShell backtick-n in -CommitMessage (bash runs it as command substitution).
+- Program.cs currently says 2.0.0-beta.3.
 - 2.0 beta 2 was tested off-screen (tools/Offscreen.cs 13 checks, a welcome harness 10 checks, a timing harness); nothing clicked by hand.
 - 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.
 - Read aloud was dropped by the owner (Dec 2026).
