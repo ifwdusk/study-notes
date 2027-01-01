@@ -64,6 +64,7 @@ namespace StudyNotes
 
         void GoToNote(Note n)
         {
+            if (newTabNext) { newTabNext = false; OpenInNewTab(n); return; }
             if (n == curNote && !OnHome) { editor.Focus(); return; }
             ClearFilter();
             if (OnHome) Pages.Crossfade(this, () => SelectNote(n)); else SelectNote(n);

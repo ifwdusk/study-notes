@@ -65,7 +65,7 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
 | Insights.cs | Mastery (card strength), exam readiness, time-of-day stats; used by StatsForm, the Calendar and the status bar |
 | Cards.cs | Card parsing (`::`, `:::`, `{{cloze}}`, `Explain:`), SM-2 grading, suspend/bury/reset, daily new-card limit, `KeyWords` |
 | CardTools.cs | `CardEdit` (rewrites a card's line inside the note's RTF and moves its history), `CardEditDialog`, `CardBrowserForm` (Ctrl+Shift+A) |
-| StudyForms.cs | `StudyWindow` (subject/topic picker, `PickedCards`, `ChangedNotes`), `ReviewForm` (Review and Cram), `QuizForm` |
+| StudyForms.cs | `StudyWindow` (subject/topic picker, `PickedCards`, `ChangedNotes`), `CardSurface` (the rounded card on study pages), `ReviewForm` (Review and Cram), `QuizForm` |
 | ExamSim.cs | `ExamSimForm`: timed practice exam (Ctrl+Shift+Q) and score report |
 | Grades.cs | Grade tracker: `GradeItem` (Subject.Grades), `Grades.Summarize`/`GoalText`, `GradeDialog`, `GradeChart`, `GradesForm` (Ctrl+Shift+U), `OpenGrades` |
 | Mistakes.cs | MistakeBar (the "why" bar after a wrong answer), MistakeForm (journal, Ctrl+Shift+J) |
@@ -80,6 +80,7 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
 | ExportAll.cs | Export everything: `Build` (one RichTextBox: title page, contents, subjects on new pages), `WriteDocx` (altChunk), `WritePdf` (Microsoft Print to PDF + EM_FORMATRANGE), `ToCode`/`FromCode`, `CodeImportDialog` |
 | Pages.cs | `ShowInApp` (windows as pages/cards inside the main window), transitions (`Curtain`, `Surface`), `Msg` (in-app MessageBox), `Motion` |
 | MoreBlocks.cs | MainForm part (2.0 beta 6): toggles (`ScanToggles`, `toggles`, `ClickToggle`, `ToggleEnter`, `PaintToggles`), `InsertQuote`/`InsertCodeBlock`/`LineIntoBox`, `TurnIntoKey` (Ctrl+Alt+0-8), @mentions (`MentionTyped`, `MentionDates`, `FilterMentions`, `MentionRx`, `PaintMentions`) |
+| Tabs.cs | 2.0 beta 7: `TabStrip` (painted tab row), MainForm part: `Pane.Tabs`, `TakeTab`, `OpenInNewTab`, `SwitchTab`, `RemoveTab`, `ReopenTab`, `DropTab`/`MoveTabTo`, `tabView` (caret and scroll per note), `PopOut` + `NoteWindow`, `RouteKey`, `ForgetInPanes`, `ForgetAllTabs` |
 | TableBar.cs | MainForm part (2.0 beta 6): the block bar over the caret's table (rows, columns) or box (`ChangeBox`, copy, delete); `TableRtf.Columns` adds/removes a column in table RTF |
 | Database.cs | Databases (2.0 beta 5): `Db` (property kinds, `New`, `Fix`, values, `Text`/`AllText`, `Shown` = filter + sort, board `Columns`/`SetGroup`), `DbPaint` (pills, values), `DbEdit` (edit a cell in place or through a small menu) |
 | DatabaseView.cs | `DatabaseView` (the painted Table/Board/Gallery with view tabs, Filter, Sort, Properties, + New; hit list `hits`) and `PropsPanel` (a row's properties under its title) |
@@ -336,6 +337,24 @@ Data lives in `%AppData%\StudyNotes`: `data.json` plus (2.0 beta 4) each note's 
   `TurnInto` kinds: 0 text, 1-3 headings, 4 bullet, 5 checklist, 6 quote, 7 toggle, 8 code. Typing "> " makes a toggle, "``` " a code block.
   The block bar (`blockBar`, in the pane host over the editor) follows `UpdateBlockBar` on selection, scroll and resize. Tested off-screen
   by `tools/BlocksTest.cs` (33 checks).
+- **Page width and study cards (after beta 6, owner's request)**: `PageFrame.FitForm` caps a page at `Pages.MaxPageWidth` (1240 px,
+  1600 for the calendar, card browser and history) and centres it, so pages don't stretch across a wide window. Review and Quiz put
+  their card in a `CardSurface` (max 820/760 px, shadow, progress bar along the top; `CardColor` is lighter than the page in dark
+  themes). Controls inside it are found through the surface, not the form (`QuizForm.TypePanel`). Review shows only the question
+  until Show answer (`SetRows`); grade buttons are tinted red/amber/green/blue with the suggested one solid (`ColorGrades`).
+  Screenshot every study page with `tools/PagesShot.cs`.
+- **Tabs and windows (2.0 beta 7)**: each Pane has `Tabs` (notes in strip order), `Cur` (the tab the note on screen came from) and
+  `Strip` (shown with 2+ tabs). `LoadNote` calls `TakeTab`: a note that isn't a tab takes over the current tab (sidebar clicks and
+  links navigate in place); Ctrl+click/middle click (sidebar, links) and the strip's + use `OpenInNewTab`. A note is open in ONE place:
+  `TabOwner(n)` finds another pane/window holding it and `LoadNote`/`SelectNote` go there. `tabView` restores caret and scroll per note.
+  Keys: Ctrl+Tab/Ctrl+Shift+Tab, Ctrl+W, Ctrl+Shift+T (Insert table moved to Ctrl+Alt+T), Ctrl+Shift+W = own window. Only paneA's tabs
+  are kept (`Settings.Tabs`); closing split view puts paneB's tabs on the reopen list. A popped-out note is a normal Pane in a
+  `NoteWindow` (`pops`, `Pane.Window`); it only ever shows its own note: `LoadNote` of anything else activates paneA, and sidebar/Home
+  commands call `MainPaneFirst`. The active pane follows the window in front (both forms' Activated, not while `Pages.Busy`). Keys in a
+  window run main-menu shortcuts through `RouteKey` (ToolStrip shortcuts only fire in their own form). `ClosingPop` takes the shared
+  `find`, `blockBar` and `tools` out of the window before it's disposed. `Crumbs.Tools` re-adds the strip when the field still names
+  it but it moved (before this, the formatting buttons could stay in the right pane after split view). When the main window is off every
+  screen (test harnesses), windows open off-screen without activation (`OffScreen`). Tested off-screen by `tools/TabsTest.cs`.
 - The toolbar tag filter is `TagPicker` (Theme.cs, a ToolStripDropDownButton drawn as a field with a
   themed menu), not a combo box, so its list can be themed, rounded and animated.
 - **No stock inputs** (beta 5): never NumericUpDown, ComboBox, DateTimePicker or a bordered TextBox. Use `NumberBox`,
@@ -415,8 +434,9 @@ The owner said items don't each need their own beta: bundle several into one bet
   homework, exams and similar things much smoother and quicker (fewer steps and dialogs, add from anywhere, e.g. a quick-add box or
   typing "Essay due Friday"). Ask the owner which parts bother them most before starting. (Started in beta 6 at their request: the
   formatting buttons moved into the page bar, File items into its "..." menu, search to the sidebar, table/box bars.)
-- [ ] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
-  out into its own window (the one exception to "no separate windows").
+- [x] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
+  out into its own window (the one exception to "no separate windows"). Bundled with the owner's request to stop pages filling wide
+  windows and to make flashcards look better (page width cap, `CardSurface`). Released 1 Jan 2027.
 - [ ] **2.0 beta 8: Smarter scheduling**: FSRS replaces SM-2 (history carries over; a setting switches back), 30-day review forecast,
   days I can't study, numbered clozes `{{c1::}}` and type-in clozes, a year review heatmap. Readiness/mastery from FSRS recall.
 - [ ] **2.0 beta 9: PDFs and PowerPoint**: import a PDF (Windows.Data.Pdf through WinMetadata, like OCR) as page pictures in a note,
@@ -430,15 +450,19 @@ The owner said items don't each need their own beta: bundle several into one bet
   visual refresh (icon, About, What's New).
 - [ ] **2.0 stable**: after the betas, release 2.0 with everything; update README features and the What's New notes.
 - [ ] Check by hand (never clicked, only off-screen): the Home picture block (file picker), note links/countdown dialogs,
-  dragging Home cards with a real mouse, block handle drag in split view, Reset from the File menu.
+  dragging Home cards with a real mouse, block handle drag in split view, Reset from the File menu, dragging tabs (reorder, to the
+  other side, out of the window), typing in a popped-out window with a real keyboard.
 
 ## Release state (update after every release)
 - Latest stable: **v1.9** (Dec 2026): everything from 1.9 betas 1 and 2 (smart lists, auto-pairs, text shortcuts, markdown
   typing, move lines, format painter, change case, highlight cycling, Ctrl+H find/replace, Version history on Ctrl+Alt+H).
   Same code as beta 2. v1.8 before it had find/replace, quick open, daily backups, links, picture cards and grades.
-- Latest beta: **v2.0-beta.6** (1 Jan 2027): toggle lists, quotes, code blocks, @mentions, Ctrl+Alt+0-8 turn-into keys, formatting
-  buttons in the page bar, File items in its "..." menu, search in the sidebar, table and box bars. README links to it. Tested with
-  tools/BlocksTest.cs (33), DatabaseTest (26), StorageTest (32) and Offscreen (18); nothing clicked by hand. Next: 2.0 beta 7 = tabs and windows.
+- Latest beta: **v2.0-beta.7** (1 Jan 2027): tabs (Ctrl+click, drag to reorder or to the other side, Ctrl+Tab, Ctrl+W, Ctrl+Shift+T),
+  notes in their own windows, pages capped in width on wide windows, flashcards on a card with coloured grade buttons, the quiz on a
+  card. README links to it. Tested with tools/TabsTest.cs, BlocksTest (34), DatabaseTest (26), StorageTest (32), Offscreen (18) and
+  PagesShot screenshots; nothing clicked by hand (dragging a tab with a real mouse, a real second window). Next: 2.0 beta 8 = smarter scheduling.
+- v2.0-beta.6 (1 Jan 2027): toggle lists, quotes, code blocks, @mentions, Ctrl+Alt+0-8 turn-into keys, formatting buttons in the page
+  bar, File items in its "..." menu, search in the sidebar, table and box bars.
 - v2.0-beta.5 (1 Jan 2027): databases (Table/Board/Gallery views, properties, rows as pages, row properties in search and Export everything).
 - v2.0-beta.4 (1 Jan 2027): each note's text in its own file (notes\<id>.rtf), automatic conversion with
   data-before-2.0.json kept, search results showing the matching text.
@@ -448,7 +472,7 @@ The owner said items don't each need their own beta: bundle several into one bet
 - 2.0 beta 3 was tested off-screen (block harness 26 checks, Home/reset harness 21, Offscreen 13, welcome 10); nothing clicked by hand.
   The picture block (file picker) was not exercised. Its release commit message came out as "...beta 3nCo-Authored-By...": when calling
   publish.ps1 from bash, don't put a PowerShell backtick-n in -CommitMessage (bash runs it as command substitution).
-- Program.cs currently says 2.0.0-beta.6.
+- Program.cs currently says 2.0.0-beta.7.
 - 2.0 beta 2 was tested off-screen (tools/Offscreen.cs 13 checks, a welcome harness 10 checks, a timing harness); nothing clicked by hand.
 - 2.0 beta 1 was tested off-screen with tools/Offscreen.cs (13 checks) and the .docx was opened in Word; nothing was clicked by hand.
 - Read aloud was dropped by the owner (Dec 2026).

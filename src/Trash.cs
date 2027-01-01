@@ -149,6 +149,7 @@ namespace StudyNotes
             var topic = s == null ? null : s.TopicOf(n);
             data.Trash.Add(new TrashItem { Note = n, SubjectId = s == null ? null : s.Id, SubjectName = s == null ? null : s.Name, TopicId = n.TopicId, TopicName = topic == null ? null : topic.Name });
             if (s != null) s.Notes.Remove(n);
+            ForgetInPanes(n);     // its tabs and window close (2.0 beta 7)
         }
 
         void TrashSubject(Subject s)

@@ -377,10 +377,22 @@ namespace StudyNotes
                     if (body.AutoScrollMinSize != need) body.AutoScrollMinSize = need;
                     var cs = body.ClientSize;
                     var p = scroll ? body.AutoScrollPosition : Point.Empty;
-                    form.Bounds = new Rectangle(p.X, p.Y, Math.Max(cs.Width, scroll ? min.Width : 0), Math.Max(cs.Height, scroll ? min.Height : 0));
+                    int w = Math.Max(cs.Width, scroll ? min.Width : 0), x = p.X;
+                    // on a wide window a page stays readable: at most MaxPageWidth, centred (2.0 beta 7)
+                    int cap = Math.Max(min.Width, (int)(MaxPageWidth(form) * Theme.Scale(body)));
+                    if (!scroll && w > cap) { x = (w - cap) / 2; w = cap; }
+                    form.Bounds = new Rectangle(x, p.Y, w, Math.Max(cs.Height, scroll ? min.Height : 0));
                 }
                 finally { fitting = false; }
             }
+        }
+
+        /// The widest a page gets, in 96-dpi pixels; tables and the calendar may use more room.
+        public static int MaxPageWidth(Form f)
+        {
+            string n = f.GetType().Name;
+            if (n == "CalendarForm" || n == "CardBrowserForm" || n == "HistoryForm") return 1600;
+            return 1240;
         }
 
         /// A scrolling panel that doesn't jump to whichever control gets the focus.

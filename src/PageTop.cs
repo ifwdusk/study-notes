@@ -395,7 +395,8 @@ namespace StudyNotes
             get { return tools; }
             set
             {
-                if (tools == value) return;
+                // the strip moves between panes: it may have left this bar while the field still names it
+                if (tools == value && (value == null || value.Parent == this)) return;
                 tools = value;
                 if (tools != null && tools.Parent != this) Controls.Add(tools);
                 PerformLayout();

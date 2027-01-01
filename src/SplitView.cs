@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
@@ -24,6 +25,11 @@ namespace StudyNotes
             public Crumbs Crumbs;
             public DatabaseView Db;     // shown instead of the editor for a database page (2.0 beta 5)
             public PropsPanel Props;    // a database row's properties, under its title
+            public List<Note> Tabs = new List<Note>();   // open notes, in strip order (2.0 beta 7)
+            public int Cur = -1;        // the tab the note on screen came from (a new note takes its place)
+            public int Slot = -1;       // where the next new tab goes after the current one was deleted
+            public TabStrip Strip;
+            public Form Window;         // a popped-out note's own window, or null
         }
 
         Pane paneA, paneB;
@@ -31,7 +37,7 @@ namespace StudyNotes
         const string SplitHint = "Pick a note in the sidebar to open it here.\n\nOr right-click a note and choose Open in split view.";
 
         bool SplitOpen { get { return paneB != null && paneB.Host.Visible; } }
-        Pane Active { get { return paneB != null && editor == paneB.Editor ? paneB : paneA; } }
+        Pane Active { get { return AllPanes.FirstOrDefault(x => x.Editor == editor) ?? paneA; } }
         Pane Other { get { return Active == paneA ? paneB : paneA; } }
 
         Pane CreatePane()
@@ -49,6 +55,8 @@ namespace StudyNotes
                 MarkDirty();
                 nav.Invalidate();
                 UpdateCrumbs();
+                if (p.Strip != null && p.Strip.Visible) p.Strip.Invalidate();
+                UpdatePopTitle();
             };
             p.Title.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Down) { e.SuppressKeyPress = true; editor.Focus(); } };
             p.Title.Enter += (s, e) => Activate(p);
@@ -131,6 +139,8 @@ namespace StudyNotes
             p.Crumbs = new Crumbs();
             p.Host.Controls.Add(p.Banner);
             p.Host.Controls.Add(p.Crumbs);
+            BuildTabStrip(p);
+            p.Host.Controls.Add(p.Strip);   // above the page bar
             p.Host.Controls.Add(p.Bar);
             WirePageTop(p);
             return p;
@@ -157,7 +167,7 @@ namespace StudyNotes
         /// Makes a pane the one that commands work on.
         void Activate(Pane p)
         {
-            if (p == null || p.Editor == editor || !SplitOpen) return;
+            if (p == null || p.Editor == editor || !PaneShown(p)) return;
             SaveCurrent();
             CommitRename();
             CloseSlash();
@@ -187,6 +197,7 @@ namespace StudyNotes
             {
                 if (p == null) continue;
                 p.Bar.BackColor = SplitOpen && p.Editor == editor ? Theme.Accent : Theme.Input;
+                if (p.Strip != null) p.Strip.Invalidate();
                 if (p.Close != null) p.Close.Visible = SplitOpen;
             }
             if (divider != null) divider.BackColor = Theme.Border;
@@ -201,6 +212,7 @@ namespace StudyNotes
         void OpenSplit(Note n)
         {
             if (OnHome && n == null) return;
+            MainPaneFirst();
             SaveCurrent();
             if (n != null && n == curNote && !SplitOpen) n = null;
             if (paneB == null)
@@ -230,6 +242,9 @@ namespace StudyNotes
             editorHost.Controls.SetChildIndex(paneB.Host, last - 1);
             editorHost.Controls.SetChildIndex(divider, last - 2);
             paneB.Note = null;
+            paneB.Tabs.Clear();
+            paneB.Cur = paneB.Slot = -1;
+            SyncTabs(paneB);
             paneB.Host.Visible = true;
             divider.Visible = true;
             ShowEmpty(paneB);
@@ -256,25 +271,15 @@ namespace StudyNotes
             paneB.Editor.Clear();
             loading = false;
             paneB.Note = null;
+            foreach (var t in paneB.Tabs) RememberClosed(t);   // Ctrl+Shift+T brings them back
+            paneB.Tabs.Clear();
+            paneB.Cur = paneB.Slot = -1;
+            SyncTabs(paneB);
             paneB.Host.Visible = false;
             divider.Visible = false;
             MarkPanes();
             LayoutEditor();
             if (curNote != null) editor.Focus();
-        }
-
-        /// A note was deleted: the other pane lets go of it too.
-        void ForgetInPanes(Note n)
-        {
-            if (!SplitOpen) return;
-            var o = Other;
-            if (o.Note == n) { o.Note = null; loading = true; o.Editor.Clear(); loading = false; ShowEmpty(o); }
-        }
-
-        /// The note shown in the other pane, so the same note isn't open twice.
-        bool ShownInOtherPane(Note n)
-        {
-            return n != null && SplitOpen && Other.Note == n;
         }
 
         // ───────────── layout ─────────────
@@ -293,6 +298,20 @@ namespace StudyNotes
                 LayoutPane(paneB, right);
             }
             else LayoutPane(paneA, avail);
+            foreach (var p in pops) LayoutPane(p, p.Host.ClientSize.Width);
+        }
+
+        /// Notes changed elsewhere: the other panes and windows that show one load it again.
+        void ReloadInOtherPanes(Note c)
+        {
+            foreach (var p in ShownPanes.ToList())
+            {
+                if (p == Active || p.Note != c) continue;
+                var back = Active;
+                Activate(p);
+                LoadNote(c);
+                Activate(back);
+            }
         }
 
         int MaxColumn(int width, Note n = null)
@@ -312,13 +331,14 @@ namespace StudyNotes
         {
             float k = Theme.Scale(this);
             // room in the margin for the block handles and a heading's fold arrow (2.0 beta 3)
-            int min = (int)((SplitOpen ? 40 : 66) * k);
+            int min = (int)((SplitOpen && p.Window == null ? 40 : 66) * k);
             int side = Math.Max(min, (width - MaxColumn(width, NoteOf(p))) / 2);
             p.Editor.Side = side;
             p.Banner.Side = side;
             p.Db.Side = side;
             p.Props.Side = side;
             p.Crumbs.RightReserve = p.Close != null && SplitOpen ? (int)(34 * k) : 0;
+            p.Strip.RightReserve = p.Crumbs.RightReserve;
             p.Head.Padding = new Padding(side, 0, side + (p.Close != null && SplitOpen ? (int)(24 * k) : 0), 0);
             p.Head.Height = p.Title.PreferredHeight + p.Meta.Height + p.Gap.Height;
             SetEditorRect(p.Editor);

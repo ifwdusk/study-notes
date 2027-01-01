@@ -328,7 +328,7 @@ namespace StudyNotes
         {
             fitTimer.Stop();
             FitTables(paneA == null ? null : paneA.Editor);
-            if (SplitOpen) FitTables(paneB.Editor);
+            foreach (var p in ShownPanes) if (p != paneA) FitTables(p.Editor);
         }
 
         /// Shows tables wider than the text column narrower. The saved note keeps their own widths.

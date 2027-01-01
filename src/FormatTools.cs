@@ -71,7 +71,7 @@ namespace StudyNotes
             painterSticky = sticky;
             painterStarted = Environment.TickCount;
             if (painterButton != null) painterButton.Checked = true;
-            foreach (var p in new[] { paneA, paneB }) if (p != null) p.Editor.PaintCursor = PainterCursor();
+            foreach (var p in AllPanes) p.Editor.PaintCursor = PainterCursor();
         }
 
         void StopPainter()
@@ -81,7 +81,7 @@ namespace StudyNotes
             painter = null;
             painterSticky = false;
             if (painterButton != null) painterButton.Checked = false;
-            foreach (var p in new[] { paneA, paneB }) if (p != null) p.Editor.PaintCursor = null;
+            foreach (var p in AllPanes) p.Editor.PaintCursor = null;
         }
 
         /// Called on mouse up in the editor: paints the selection, or the word clicked.

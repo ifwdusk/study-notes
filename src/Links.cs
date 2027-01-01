@@ -195,7 +195,8 @@ namespace StudyNotes
             int i = LinkAt(e.Location);
             if (i < 0) return false;
             string title = linkSpans[i].Title;
-            BeginInvoke((Action)(() => OpenLink(title, false)));
+            bool tab = (ModifierKeys & Keys.Control) != 0;   // Ctrl+click opens it in a new tab
+            BeginInvoke((Action)(() => { newTabNext = tab; OpenLink(title, false); newTabNext = false; }));
             return true;
         }
 
@@ -375,13 +376,7 @@ namespace StudyNotes
                 foreach (var c in changed)
                 {
                     if (c == curNote) { if (!dirty) LoadNote(c); }
-                    else if (ShownInOtherPane(c))
-                    {
-                        var back = Active;
-                        Activate(Other);
-                        LoadNote(c);
-                        Activate(back);
-                    }
+                    else ReloadInOtherPanes(c);
                 }
                 UpdateBacklinks();
             }));

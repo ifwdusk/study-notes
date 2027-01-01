@@ -45,6 +45,7 @@ namespace StudyNotes
         public event Action<Subject> SubjectChosen;
         public event Action<Subject, Topic> TopicChosen;
         public event Action<Note> NoteChosen;
+        public event Action<Note> NoteNewTab;   // Ctrl+click or middle click on a note (2.0 beta 7)
         public event Action AddSubject;
         public event Action<Subject, Topic> AddNote;
         public event Action<Note, Subject, Topic> NoteDropped;
@@ -316,7 +317,20 @@ namespace StudyNotes
         {
             if ((m.Msg == 0x0201 /* LBUTTONDOWN */ || m.Msg == 0x0203 /* LBUTTONDBLCLK */) && LeftDown(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF))))
                 return;
+            if (m.Msg == 0x0207 /* MBUTTONDOWN */ && NewTabAt(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF))))
+                return;
             base.WndProc(ref m);
+        }
+
+        /// Opens the note under the mouse in a new tab.
+        bool NewTabAt(Point p)
+        {
+            int i = IndexFromPoint(p);
+            if (i < 0 || i >= Items.Count || !GetItemRectangle(i).Contains(p)) return false;
+            var r = (Row)Items[i];
+            if (r.Kind != Kind.Note || NoteNewTab == null) return false;
+            NoteNewTab(r.Note);
+            return true;
         }
 
         /// True when the click was used here and the native list mustn't select the row.
@@ -334,6 +348,7 @@ namespace StudyNotes
                 return true;
             }
             if (!r.Selectable) return true;   // headers and hints do nothing when clicked
+            if (r.Kind == Kind.Note && (ModifierKeys & Keys.Control) != 0 && NewTabAt(p)) return true;
             bool folder = r.Kind == Kind.Subject || r.Kind == Kind.Topic;
             if (folder && (ChevronRect(r, i).Contains(p) || i == SelectedIndex))
             {

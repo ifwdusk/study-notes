@@ -53,8 +53,8 @@ namespace StudyNotes
         /// A database shown in the other pane (or this one) draws the rows as they are now.
         void RefreshOtherDatabase(DatabaseView except)
         {
-            foreach (var p in new[] { paneA, paneB })
-                if (p != null && p.Db != except && p.Db.Visible) p.Db.Reload();
+            foreach (var p in AllPanes)
+                if (p.Db != except && p.Db.Visible) p.Db.Reload();
         }
 
         Note AddDatabaseRow(Note database)

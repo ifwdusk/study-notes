@@ -62,6 +62,8 @@ the subject), and `Pages.Swap` makes a change appear at once (switching notes).
 - Home rebuilds its cards only when something was saved since it was last built (`Storage.Version`).
 - To time things, run a harness like tools/Offscreen.cs with Stopwatch around reflected calls.
 - tools/BlocksTest.cs checks the 2.0 beta 6 blocks off-screen (toggles, quotes, code blocks, @mentions, Ctrl+Alt keys, the note bar, the table and box bars). Build and run it like Offscreen.cs.
+- tools/TabsTest.cs checks tabs and pop-out windows off-screen (new tab, replace in place, Ctrl+Tab, Ctrl+W and Ctrl+Shift+T, caret kept, split view, pop out, keys in the window, delete, saved tabs). Build and run it like Offscreen.cs.
+- tools/PagesShot.cs opens every study page (review, the revealed answer, quiz, exam, cards, calendar, grades, stats, mistakes) off-screen and saves a screenshot of each. Arguments: data folder, shots folder, width, height and an optional theme name (for example Midnight). Build it like Offscreen.cs.
 - tools/DatabaseTest.cs checks databases off-screen (rows, properties, sort and filter, board drag, save and reload, trash and restore) and saves screenshots. Build and run it like Offscreen.cs.
 - tools/StorageTest.cs checks the storage (notes in their own files, converting old data, backups, clean-up) and times a big notebook. Build and run it like Offscreen.cs, without the Windows Forms references.
 

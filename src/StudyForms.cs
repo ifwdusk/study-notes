@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -166,6 +167,97 @@ namespace StudyNotes
         }
     }
 
+    /// A rounded card in the middle of a study page (2.0 beta 7): at most MaxWidth wide, with a soft shadow and an
+    /// optional progress bar along its top. Docked children sit inside the card (its Padding follows the card).
+    public sealed class CardSurface : Panel
+    {
+        public int MaxWidth = 820;
+        double progress = -1;
+
+        /// 0..1 draws a bar along the card's top edge; below 0 hides it.
+        public double Progress { get { return progress; } set { if (Math.Abs(value - progress) > 0.0001) { progress = value; Invalidate(); } } }
+
+        public CardSurface()
+        {
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Dock = DockStyle.Fill;
+        }
+
+        float K { get { return Theme.Scale(this); } }
+
+        /// White on light themes; a shade lighter than the page on dark ones, so the card stands out instead of sinking in.
+        public static Color CardColor { get { return Theme.Dark ? Theme.Blend(Theme.Text, Theme.Back, 0.05) : Theme.Input; } }
+
+        public Rectangle CardRect
+        {
+            get
+            {
+                int m = (int)(24 * K);
+                int w = Math.Max(100, Math.Min(ClientSize.Width - 2 * m, (int)(MaxWidth * K)));
+                int top = (int)(14 * K), bottom = (int)(14 * K);
+                return new Rectangle((ClientSize.Width - w) / 2, top, w, Math.Max(60, ClientSize.Height - top - bottom));
+            }
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            var r = CardRect;
+            int inner = (int)(22 * K);
+            var pad = new Padding(r.Left + inner, r.Top + (int)(12 * K), Math.Max(0, ClientSize.Width - r.Right) + inner, Math.Max(0, ClientSize.Height - r.Bottom) + (int)(12 * K));
+            if (Padding != pad) Padding = pad;
+            base.OnLayout(e);
+        }
+
+        protected override void OnResize(EventArgs e) { base.OnResize(e); PerformLayout(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Color page = Parent != null ? Theme.EffectiveBack(Parent) : Theme.Back;
+            g.Clear(page);
+            var r = CardRect;
+            float radius = 14 * K;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            // a soft shadow: a few faint rounded rectangles, each a little larger
+            for (int i = 3; i >= 1; i--)
+            {
+                var sr = new RectangleF(r.X - i, r.Y - i + 2 * K, r.Width + 2 * i, r.Height + 2 * i);
+                Theme.FillRound(g, sr, radius + i, Color.FromArgb(Theme.Dark ? 30 : 10, 0, 0, 0));
+            }
+            Theme.FillRound(g, r, radius, CardColor);
+            using (var path = Theme.Round(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), radius))
+            using (var pen = new Pen(Theme.Border))
+            {
+                g.DrawPath(pen, path);
+                if (progress >= 0)
+                {
+                    var state = g.Save();
+                    g.SetClip(path);
+                    int h = Math.Max(3, (int)(4 * K));
+                    using (var track = new SolidBrush(Theme.Blend(Theme.Accent, Theme.Input, 0.12))) g.FillRectangle(track, r.X, r.Y, r.Width, h);
+                    using (var fill = new SolidBrush(Theme.Accent)) g.FillRectangle(fill, r.X, r.Y, (float)(r.Width * Math.Min(1, progress)), h);
+                    g.Restore(state);
+                }
+            }
+            g.SmoothingMode = SmoothingMode.None;
+        }
+
+        /// Gives the card's contents the card's colour (after Theme.Apply, which colours them like the page).
+        public void Recolor()
+        {
+            foreach (Control c in Controls) Tint(c);
+            Invalidate();
+        }
+
+        static void Tint(Control c)
+        {
+            if (c is Button || c is TextBox || c is FieldBase) return;
+            if (c is Label || c is Panel || c is TableLayoutPanel || c is FlowLayoutPanel || c is PictureView) c.BackColor = CardColor;
+            foreach (Control k in c.Controls) Tint(k);
+        }
+    }
+
     public class ReviewForm : StudyWindow
     {
         const int MaxNewPerSession = 30;
@@ -184,6 +276,8 @@ namespace StudyNotes
         readonly MistakeBar mistakeBar;
         readonly PictureView picture;
         readonly TableLayoutPanel cardTable;
+        readonly CardSurface surface;
+        readonly Panel sepLine;
         List<Card> queue = new List<Card>();
         Card current;
         bool revealed, answering;
@@ -228,17 +322,17 @@ namespace StudyNotes
             sourceRow.Controls.Add(source);
             sourceRow.Controls.Add(actions);
 
-            front = BigLabel(20f, true);
+            front = BigLabel(22f, true);
             back = BigLabel(17f);
-            var sep = new Panel { Dock = DockStyle.Fill, Height = 1, Tag = "panel" };
-            var card = cardTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(20, 6, 20, 6) };
+            var sep = sepLine = new Panel { Dock = DockStyle.Fill, Height = 1, Margin = new Padding(40, 0, 40, 0) };
+            var card = cardTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(10, 4, 10, 4) };
             picture = new PictureView { Dock = DockStyle.Fill, Visible = false };
             var frontCell = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
             frontCell.Controls.Add(front);
             frontCell.Controls.Add(picture);
-            card.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            card.RowStyles.Add(new RowStyle(SizeType.Absolute, 2));
-            card.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            card.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            card.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+            card.RowStyles.Add(new RowStyle(SizeType.Percent, 0));
             card.Controls.Add(frontCell, 0, 0);
             card.Controls.Add(sep, 0, 1);
             card.Controls.Add(back, 0, 2);
@@ -271,11 +365,13 @@ namespace StudyNotes
             bottom.Resize += (s, e) => CenterBottom(bottom);
 
             mistakeBar = new MistakeBar(save, () => { if (show.Visible) show.Focus(); else if (gradeBar.Visible) grades[suggested].Focus(); });
-            Controls.Add(card);
-            Controls.Add(verdict);
+            surface = new CardSurface();
+            surface.Controls.Add(card);
+            surface.Controls.Add(verdict);
+            surface.Controls.Add(sourceRow);
+            Controls.Add(surface);
             Controls.Add(answerPanel);
             Controls.Add(mistakeBar);
-            Controls.Add(sourceRow);
             Controls.Add(options);
             Controls.Add(bottom);
             Controls.Add(TopBar);
@@ -303,6 +399,7 @@ namespace StudyNotes
                 Restart();
             };
             newPick.Visible = !cram;
+            Load += (s, e) => { surface.Recolor(); sepLine.BackColor = Theme.Border; foreach (var b in new[] { editBtn, buryBtn, suspendBtn }) { b.FlatAppearance.BorderSize = 0; b.ForeColor = Theme.SubText; } };
 
             KeyDown += (s, e) =>
             {
@@ -333,6 +430,32 @@ namespace StudyNotes
         }
 
         bool Cram { get { return modePick.SelectedIndex == 1; } }
+
+        /// The question fills the card until the answer is shown; then the answer takes the lower part.
+        void SetRows(bool revealedNow, bool picture)
+        {
+            cardTable.SuspendLayout();
+            cardTable.RowStyles[0].Height = !revealedNow ? 100 : picture ? 80 : 50;
+            cardTable.RowStyles[1].Height = revealedNow ? Math.Max(1, (int)Theme.Scale(this)) : 0;
+            cardTable.RowStyles[2].Height = !revealedNow ? 0 : picture ? 20 : 50;
+            back.Visible = revealedNow;
+            sepLine.Visible = revealedNow;
+            cardTable.ResumeLayout();
+        }
+
+        /// Again red, Hard amber, Good green, Easy blue: tinted, and the suggested one solid.
+        void ColorGrades()
+        {
+            var colors = new[] { Theme.Bad, Theme.Dark ? Color.FromArgb(245, 158, 11) : Color.FromArgb(217, 119, 6), Theme.Good, Theme.Accent };
+            for (int i = 0; i < 4; i++)
+            {
+                var b = grades[i];
+                b.FlatAppearance.BorderSize = 1;
+                if (i == suggested) { b.BackColor = colors[i]; b.ForeColor = Theme.TextOn(colors[i]); }
+                else { b.BackColor = Theme.Blend(colors[i], Theme.Input, Theme.Dark ? 0.24 : 0.13); b.ForeColor = Theme.Text; }
+                b.Invalidate();
+            }
+        }
 
         static Button SmallButton(string text, string tip)
         {
@@ -409,8 +532,7 @@ namespace StudyNotes
             picture.Visible = img != null;
             front.Visible = img == null;
             if (img != null) picture.ShowCard(img, current.Pic, current.Mask);
-            cardTable.RowStyles[0].Height = img != null ? 80 : 50;
-            cardTable.RowStyles[2].Height = img != null ? 20 : 50;
+            SetRows(false, img != null);
             back.Text = "";
             verdict.ForeColor = Theme.SubText;
             verdict.Text = status ?? (current.IsExplain ? "Write the explanation in your own words, then compare it with your note." :
@@ -431,6 +553,7 @@ namespace StudyNotes
             show.Visible = true; gradeBar.Visible = false;
             foreach (var b in new[] { editBtn, buryBtn, suspendBtn }) b.Enabled = true;
             Progress.Text = Cram ? done + " of " + total + " done · " + queue.Count + " left" : done + " done · " + queue.Count + " left";
+            surface.Progress = done + queue.Count == 0 ? 0 : done / (double)(done + queue.Count);
             if (!answering) show.Focus();
             else if (current.IsExplain) explainBox.Focus();
             else answerBox.Focus();
@@ -445,6 +568,7 @@ namespace StudyNotes
             back.Text = current.IsExplain && current.Back.Length == 0 ? "(Nothing is written under this line in the note yet.)" :
                 current.IsPicture && current.Back.Length == 0 ? "(No answer typed for this box: check the picture.)" : current.Back;
             if (current.IsPicture) picture.Revealed = true;
+            SetRows(true, current.IsPicture);
             if (answering && current.IsExplain) Compare();
             else if (answering)
             {
@@ -460,6 +584,7 @@ namespace StudyNotes
             // the suggested grade is the highlighted one (and what Space or Enter picks)
             for (int i = 0; i < 4; i++) grades[i].Tag = i == suggested ? "accent" : null;
             Theme.Apply(gradeBar);
+            ColorGrades();
             show.Visible = false; gradeBar.Visible = true;
             CenterBottom((Panel)gradeBar.Parent);
             grades[suggested].Focus();
@@ -568,6 +693,9 @@ namespace StudyNotes
             foreach (var b in new[] { editBtn, buryBtn, suspendBtn }) b.Enabled = false;
             mistakeBar.Clear();
             Progress.Text = done + (Cram ? " crammed" : " reviewed");
+            SetRows(false, false);
+            picture.Visible = false; front.Visible = true;
+            surface.Progress = done > 0 ? 1 : -1;
         }
     }
 
@@ -583,6 +711,7 @@ namespace StudyNotes
         bool answered;
         readonly MistakeBar mistakeBar;
         readonly List<Card> only; // practising chosen cards (from the mistake journal or an exam), or null
+        readonly CardSurface quizCard;
 
         public QuizForm(AppData data, Action save, Func<bool> focusRunning, object initial, List<Card> practise = null)
             : base(practise == null ? "Quiz" : "Practise your mistakes", data, save, focusRunning, initial, practise == null)
@@ -604,10 +733,10 @@ namespace StudyNotes
             question.Dock = DockStyle.Top; question.Height = 170;
             feedback = new Label { Dock = DockStyle.Top, Height = 60, TextAlign = ContentAlignment.MiddleCenter, Font = Theme.UiFont(12f, FontStyle.Bold), UseMnemonic = false };
 
-            options = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 210, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(60, 0, 60, 0) };
-            options.Resize += (s, e) => { foreach (Control c in options.Controls) c.Width = Math.Max(200, options.ClientSize.Width - 130); };
+            options = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 210, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(20, 0, 20, 0) };
+            options.Resize += (s, e) => { foreach (Control c in options.Controls) c.Width = Math.Max(200, options.ClientSize.Width - 50); };
 
-            var typePanel = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(60, 6, 60, 6) };
+            var typePanel = new Panel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(20, 6, 20, 6) };
             answerBox = new TextBox { Dock = DockStyle.Fill, Font = Theme.UiFont(13f) };
             submit = Theme.MakeButton("Check", true, 100);
             submit.Dock = DockStyle.Right;
@@ -625,11 +754,13 @@ namespace StudyNotes
 
             // reverse order because of Dock=Top stacking
             mistakeBar = new MistakeBar(save, () => { if (nextBtn.Visible) nextBtn.Focus(); else if (Typed) answerBox.Focus(); });
-            Controls.Add(feedback);
-            Controls.Add(typePanel);
-            Controls.Add(options);
-            Controls.Add(question);
-            Controls.Add(source);
+            quizCard = new CardSurface { MaxWidth = 760 };
+            quizCard.Controls.Add(feedback);
+            quizCard.Controls.Add(typePanel);
+            quizCard.Controls.Add(options);
+            quizCard.Controls.Add(question);
+            quizCard.Controls.Add(source);
+            Controls.Add(quizCard);
             Controls.Add(mistakeBar);
             Controls.Add(bottom);
             Controls.Add(TopBar);
@@ -640,6 +771,7 @@ namespace StudyNotes
                 // at high display scaling 720 can be taller than the screen; keep it inside the work area
                 var wa = Screen.FromControl(Owner ?? (Control)this).WorkingArea;
                 if (Height > wa.Height) { Height = wa.Height; CenterToParent(); }
+                quizCard.Recolor();
             };
 
             KeyDown += (s, e) =>
@@ -656,7 +788,7 @@ namespace StudyNotes
         }
 
         bool Typed { get { return modePick.SelectedIndex == 1; } }
-        Panel TypePanel { get { return Controls.OfType<Panel>().First(p => (p.Tag as string) == "typepanel"); } }
+        Panel TypePanel { get { return quizCard.Controls.OfType<Panel>().First(p => (p.Tag as string) == "typepanel"); } }
 
         protected override void Restart()
         {
@@ -714,7 +846,7 @@ namespace StudyNotes
                 for (int k = 0; k < opts.Count; k++)
                 {
                     string text = opts[k];
-                    var b = Theme.MakeButton((k + 1) + ".  " + text, false, Math.Max(200, options.ClientSize.Width - 130));
+                    var b = Theme.MakeButton((k + 1) + ".  " + text, false, Math.Max(200, options.ClientSize.Width - 50));
                     b.Height = 44; b.TextAlign = ContentAlignment.MiddleLeft; b.Tag = text; b.UseMnemonic = false;
                     b.Click += (s, e) => Choose(b);
                     options.Controls.Add(b);

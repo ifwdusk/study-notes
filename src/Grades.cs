@@ -477,7 +477,7 @@ namespace StudyNotes
                 var subject = t.Item1;
                 var exam = t.Item2;
                 bool past = exam.When().Value <= DateTime.Today;
-                string text = (Picked == null ? subject.Name + " " : "") + exam.Name + (past ? " was on " : " is on ") + exam.When().Value.ToString("d MMM", CultureInfo.CurrentCulture) + ".";
+                string text = (Picked == null && exam.Name.IndexOf(subject.Name, StringComparison.OrdinalIgnoreCase) < 0 ? subject.Name + ": " : "") + exam.Name + (past ? " was on " : " is on ") + exam.When().Value.ToString("d MMM", CultureInfo.CurrentCulture) + ".";
                 var l = new Label { Text = text, AutoSize = true, Margin = new Padding(0, 8, 6, 0), UseMnemonic = false };
                 var b = Theme.MakeButton(past ? "Add the mark" : "Add as still to come", false, 10);
                 b.Width = TextRenderer.MeasureText(b.Text, Theme.UiFont(10f)).Width + (int)(36 * Theme.Scale(this));

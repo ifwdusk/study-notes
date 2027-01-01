@@ -322,6 +322,7 @@ namespace StudyNotes
         [DataMember] public int WinW = 1200, WinH = 760;
         [DataMember] public bool Maximized;
         [DataMember] public string LastNoteId;
+        [DataMember] public List<string> Tabs;      // the main pane's open tabs (note ids), null = none (2.0 beta 7)
         [DataMember] public string SkippedVersion;
 
         // Appearance. Older data files don't have these, and deserializing skips

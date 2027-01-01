@@ -459,7 +459,7 @@ namespace StudyNotes
         void UpdateOutlineVisibility()
         {
             if (outline == null) return;
-            bool show = data.Settings.ShowOutline && curNote != null && editor.Visible && !OnHome && editorHost.ClientSize.Width > 640 * Theme.Scale(this);
+            bool show = data.Settings.ShowOutline && curNote != null && editor.Visible && !OnHome && Active.Window == null && editorHost.ClientSize.Width > 640 * Theme.Scale(this);
             if (outline.Visible != show)
             {
                 outline.Width = (int)(230 * Theme.Scale(this));

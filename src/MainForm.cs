@@ -102,6 +102,8 @@ namespace StudyNotes
             secondsLeft = data.Settings.FocusMinutes * 60;
 
             Load += (s, e) => OnFirstLoad();
+            // the active pane follows the window in front (a popped-out note has its own, 2.0 beta 7)
+            Activated += (s, e) => { if (!Pages.Busy && paneA != null && Active.Window != null) Activate(paneA); };
             Shown += (s, e) => BeginInvoke((Action)Reveal);
             FormClosing += (s, e) =>
             {
@@ -199,7 +201,7 @@ namespace StudyNotes
                 Item("Add comment under the line...", Keys.Control | Keys.Shift | Keys.M, AddComment),
                 new ToolStripSeparator(),
                 Item("Insert picture...", Keys.Control | Keys.Shift | Keys.P, InsertPictureFromFile),
-                Item("Insert table", Keys.Control | Keys.Shift | Keys.T, () => InsertTable(3, 3)),
+                Item("Insert table", Keys.Control | Keys.Alt | Keys.T, () => InsertTable(3, 3)),
                 Item("Insert equation...", Keys.Control | Keys.Shift | Keys.E, InsertEquation),
                 Item("Insert today's date", Keys.Control | Keys.Shift | Keys.D1, InsertDate, "Ctrl+Shift+1"),
                 CalloutMenu(),
@@ -248,6 +250,11 @@ namespace StudyNotes
                 new ToolStripSeparator(),
                 CheckItem("Outline", Keys.Control | Keys.Shift | Keys.O, () => data.Settings.ShowOutline, ToggleOutline),
                 CheckItem("Split view", Keys.Control | Keys.OemPipe, () => SplitOpen, ToggleSplit, "Ctrl+\\"),
+                Item("Next tab", Keys.Control | Keys.Tab, () => CycleTab(1), "Ctrl+Tab"),
+                Item("Previous tab", Keys.Control | Keys.Shift | Keys.Tab, () => CycleTab(-1), "Ctrl+Shift+Tab"),
+                Item("Close tab", Keys.Control | Keys.W, CloseCurrentTab),
+                Item("Reopen closed tab", Keys.Control | Keys.Shift | Keys.T, ReopenTab),
+                Item("Open note in new window", Keys.Control | Keys.Shift | Keys.W, PopOutCurrent),
                 Item("Fold all sections", Keys.Control | Keys.Shift | Keys.OemOpenBrackets, () => FoldAll(true), "Ctrl+Shift+["),
                 Item("Unfold all sections", Keys.Control | Keys.Shift | Keys.OemCloseBrackets, () => FoldAll(false), "Ctrl+Shift+]"),
                 new ToolStripSeparator(),
@@ -457,6 +464,7 @@ namespace StudyNotes
             nav.SubjectChosen += s => ChooseSubject(s, null);
             nav.TopicChosen += (s, t) => ChooseSubject(s, t);
             nav.NoteChosen += NoteChosen;
+            nav.NoteNewTab += OpenInNewTab;
             nav.AddSubject += NewSubject;
             nav.AddNote += (s, t) => { curSubject = s; curTopic = t; NewNote(); };
             nav.NoteDropped += (n, s, t) => MoveNote(n, s, t);
@@ -552,6 +560,7 @@ namespace StudyNotes
             noteMenu.Items.AddRange(new ToolStripItem[]
             {
                 Item("Open in split view", Keys.None, () => OpenSplit(curNote)),
+                Item("Open in new window", Keys.None, PopOutCurrent, "Ctrl+Shift+W"),
                 Item("Rename", Keys.None, () => { titleBox.Focus(); titleBox.SelectAll(); }, "F2"),
                 Item("Duplicate", Keys.None, DuplicateNote),
                 Item("Copy link to this note", Keys.None, CopyLinkToNote),
@@ -699,7 +708,8 @@ namespace StudyNotes
             RefreshSubjects();
             RefreshTags();
 
-            // reopen the last note
+            // reopen the last note (and the tabs that were open)
+            RestoreTabs();
             Note last = null;
             if (!string.IsNullOrEmpty(data.Settings.LastNoteId))
                 last = data.Subjects.SelectMany(s => s.Notes).FirstOrDefault(n => n.Id == data.Settings.LastNoteId);
@@ -726,7 +736,8 @@ namespace StudyNotes
             CommitRename();
             data.Settings.Maximized = WindowState == FormWindowState.Maximized;
             if (WindowState == FormWindowState.Normal) { data.Settings.WinW = Width; data.Settings.WinH = Height; }
-            data.Settings.LastNoteId = curNote == null ? null : curNote.Id;
+            data.Settings.LastNoteId = Active.Window != null ? (paneA.Note == null ? null : paneA.Note.Id) : curNote == null ? null : curNote.Id;
+            SaveTabs();
             Storage.Save(data);
             Storage.Flush();
             Storage.FlushDaily();
@@ -865,6 +876,7 @@ namespace StudyNotes
         /// Shows the Home page in place of the editor.
         void ShowHome(bool animate)
         {
+            MainPaneFirst();
             CloseSplit();
             SaveCurrent();
             nav.ShowHome();
@@ -883,6 +895,7 @@ namespace StudyNotes
         /// A subject or topic was picked in the sidebar.
         void ChooseSubject(Subject s, Topic t)
         {
+            MainPaneFirst();
             SaveCurrent();
             curSubject = s;
             curTopic = t;
@@ -897,6 +910,7 @@ namespace StudyNotes
 
         void NoteChosen(Note n)
         {
+            MainPaneFirst();
             if (n == curNote && !OnHome) return;
             SaveCurrent();
             curSubject = data.SubjectOf(n);
@@ -907,8 +921,10 @@ namespace StudyNotes
         /// Opens a note from anywhere: opens its subject and topic in the sidebar and selects it.
         void SelectNote(Note n)
         {
-            // already open in the other split pane: go there (clearing curNote first, as below, left that pane without its note)
-            if (n != null && ShownInOtherPane(n)) { Activate(Other); return; }
+            // already open in another pane or window (as its note or a tab): go there
+            var owner = TabOwner(n);
+            if (owner != null) { GoToPane(owner); if (curNote == n) return; }
+            RememberView();
             curSubject = data.SubjectOf(n);
             curTopic = curSubject == null ? null : curSubject.TopicOf(n);
             bool changed = false;
@@ -1156,13 +1172,23 @@ namespace StudyNotes
 
         void LoadNote(Note n)
         {
-            if (ShownInOtherPane(n)) { Activate(Other); return; }
+            var owner = TabOwner(n);
+            if (owner != null) { GoToPane(owner); if (curNote == n) return; }
+            if (Active.Window != null && n != Active.Note)
+            {
+                // a popped-out window only ever shows its own note: anything else opens in the main window
+                if (n == null) return;
+                Activate(paneA);
+                if (Form.ActiveForm != this && !OffScreen) Activate();
+            }
+            RememberView();
+            TakeTab(Active, n);
             CommitRename();
             loading = true;
             ClearCommentShade();
             curNote = n;
             bool has = n != null;
-            if (has && home.Visible) home.Visible = false;
+            if (has && home.Visible && Active.Window == null) home.Visible = false;
             editor.Visible = has; titleBox.Visible = has; metaLabel.Visible = has; headPanel.Visible = has;
             banner.Visible = has; crumbs.Visible = has;
             ShowDatabaseParts(n);
@@ -1207,6 +1233,9 @@ namespace StudyNotes
             FindFollowsNote();
             UpdateCrumbs();
             if (has && n.FullWidth != wasFull) LayoutEditor();
+            SyncTabs(Active);
+            if (has && !foldsPending) RestoreView(n);
+            UpdatePopTitle();
         }
 
         void MarkDirty()
@@ -1469,6 +1498,7 @@ namespace StudyNotes
             try
             {
             dirty = false;
+            ForgetAllTabs();
             LoadNote(null);
             data.Subjects = b.Subjects;
             data.Cards = b.Cards;
@@ -1505,6 +1535,7 @@ namespace StudyNotes
 
         void DeleteSubject()
         {
+            MainPaneFirst();
             if (curSubject == null) return;
             int count = curSubject.Notes.Count;
             var r = Msg.Show(this, "Move the subject \"" + curSubject.Name + "\"" + (count > 0 ? " and its " + count + " note" + (count == 1 ? "" : "s") : "") + " to the Trash?\n\n" +
@@ -1535,6 +1566,19 @@ namespace StudyNotes
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
             if (r != DialogResult.Yes) return;
             SaveCurrent();
+            if (Active.Window != null)
+            {
+                // deleted from its own window: the window closes, the main window stays as it is
+                var gone = curNote;
+                if (gone.Database != null) TrashDatabaseRows(gone);
+                LiftChildren(gone);
+                TrashNote(gone);
+                Storage.Save(data);
+                RefreshNav();
+                RefreshTags();
+                UpdateStatus();
+                return;
+            }
             var s = data.SubjectOf(curNote);
             int idx = nav.SelectedIndex;
             if (curNote.Database != null) TrashDatabaseRows(curNote);
@@ -2267,8 +2311,7 @@ namespace StudyNotes
             UpdateStatus();
             if (open != null && data.SubjectOf(open) != null)
             {
-                if (ShownInOtherPane(open)) Activate(Other);
-                else if (open != curNote) SelectNote(open);
+                if (open != curNote) SelectNote(open);
             }
         }
 
@@ -2278,13 +2321,7 @@ namespace StudyNotes
             foreach (var n in notes.ToList())
             {
                 if (n == curNote) LoadNote(n);
-                else if (ShownInOtherPane(n))
-                {
-                    var back = Active;
-                    Activate(Other);
-                    LoadNote(n);
-                    Activate(back);
-                }
+                else ReloadInOtherPanes(n);
             }
             nav.Invalidate();
         }
@@ -2374,8 +2411,8 @@ namespace StudyNotes
             darkItem.Checked = Theme.Dark;
             if (blockBar != null) { blockBar.Items.Clear(); blockBar.Visible = false; }
             BuildListFonts();
-            foreach (var p in new[] { paneA, paneB })
-                if (p != null) { p.Editor.Font = Theme.BodyFont; p.Title.Font = Theme.TitleFont; }
+            foreach (var p in AllPanes) { p.Editor.Font = Theme.BodyFont; p.Title.Font = Theme.TitleFont; }
+            foreach (var p in pops) Theme.Apply(p.Window);
             ApplyToolbar();
             ApplyDensity();
             Theme.Apply(this);
@@ -2383,14 +2420,8 @@ namespace StudyNotes
             Theme.Apply(noteMenu);
             Theme.Apply(topicMenu);
             if (quickDrop != null) { quickDrop.BackColor = Theme.DropBack; quickDrop.Renderer = tools.Renderer; quickPanel.Refresh(); }
-            if (SplitOpen && Other.Note != null)
-            {
-                // reload the other pane in the new colours too
-                var keep = Active;
-                Activate(Other);
-                LoadNote(curNote);
-                Activate(keep);
-            }
+            // reload the other panes and windows in the new colours too
+            foreach (var p in ShownPanes.ToList()) if (p != Active && p.Note != null) ReloadInOtherPanes(p.Note);
             LoadNote(curNote);
             MarkPanes();
             if (outline != null) outline.Invalidate();
@@ -2450,7 +2481,7 @@ namespace StudyNotes
             searchStrip.Padding = new Padding((int)(8 * k), (int)(6 * k * d), (int)(8 * k), (int)(2 * k * d));
             tagBox.Size = new Size((int)(96 * k), (int)(30 * k * d));
             FitSearchStrip();
-            foreach (var p in new[] { paneA, paneB }) if (p != null) p.Crumbs.PerformLayout();
+            foreach (var p in AllPanes) p.Crumbs.PerformLayout();
             foreach (ToolStripItem it in tools.Items)
                 if (it is ToolStripButton || it is ToolStripDropDownButton || it is ToolStripSplitButton) it.Padding = new Padding((int)(5 * k), (int)(3 * k * d), (int)(5 * k), (int)(3 * k * d));
         }
@@ -2822,6 +2853,14 @@ Press Ctrl+R to review your cards. Rate each one Again, Hard, Good or Easy and t
   Left / Right        Close / open the selected subject or topic
   Ctrl+E              Export note to PDF, RTF or text
   Ctrl+Alt+H          Version history of this note
+
+TABS AND WINDOWS
+  Ctrl+click / middle click  Open a note (in the sidebar, or a link) in a new tab
+  Ctrl+Tab / Ctrl+Shift+Tab  Next / previous tab
+  Ctrl+W              Close the tab (or the note's own window)
+  Ctrl+Shift+T        Reopen the tab closed last
+  Ctrl+Shift+W        Open the note in a window of its own (or drag its tab out of the window)
+  Ctrl+\              Split view; drag a tab to the right side to open it there
 
 FORMATTING
   Ctrl+1 / Ctrl+2     Heading 1 / Heading 2

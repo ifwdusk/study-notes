@@ -41,7 +41,7 @@ namespace StudyNotes
             {
                 ResetTimer();
                 dirty = false;
-                CloseSplit();
+                ForgetAllTabs();
                 LoadNote(null);
                 var old = data.Settings;
                 data.Subjects = new List<Subject>();
