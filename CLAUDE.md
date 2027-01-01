@@ -350,6 +350,8 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
 2. Block handles: hover + (opens the / menu) and a six-dot handle to drag a block; click it for Turn into, Colour, Duplicate, Delete.
 3. Databases: pages of rows (each row a page) with properties (Status, Date, Tags, Subject), viewed as Table, Board (kanban), Gallery.
 4. More blocks: toggle lists, quotes, code blocks, block colours, @mentions of dates and pages, Ctrl+Alt+1/2/3 turn-into keys.
+5-12. Added by the owner (Jan 2027): the study plan from Dec 2026, one beta each after group 4, then 2.0 stable. 2.0 is meant to be
+   the biggest release. Everything stays one offline exe: no cloud, no AI.
 
 ## To do (in order; tick off or remove items as they ship)
 - [ ] **2.0 beta 4: Databases** (2.0 plan group 3)
@@ -365,6 +367,22 @@ Notes are stored in `%AppData%\StudyNotes\data.json`.
   - Tests: an off-screen harness like scratch `h/H.cs` (add database, rows, properties, switch views, drag on the board, save/reload).
 - [ ] **2.0 beta 5: More blocks** (2.0 plan group 4): toggle lists, quotes, code blocks, block colours, @mentions of dates and
   pages, Ctrl+Alt+1/2/3 turn-into keys.
+- [ ] **2.0 beta 6: Storage that scales**: each note in its own file plus an index (databases and rows too); automatic conversion on
+  the first start, keeping the old data.json untouched; backups and codes stay one file. Instant full-text search with the matching
+  text shown; faster start-up. Riskiest item: test convert-and-restore on a copy of a large notebook.
+- [ ] **2.0 beta 7: Tabs and windows**: notes as tabs (drag to reorder, Ctrl+Tab, Ctrl+Shift+T reopens), tabs in split view, pop a note
+  out into its own window (the one exception to "no separate windows").
+- [ ] **2.0 beta 8: Smarter scheduling**: FSRS replaces SM-2 (history carries over; a setting switches back), 30-day review forecast,
+  days I can't study, numbered clozes `{{c1::}}` and type-in clozes, a year review heatmap. Readiness/mastery from FSRS recall.
+- [ ] **2.0 beta 9: PDFs and PowerPoint**: import a PDF (Windows.Data.Pdf through WinMetadata, like OCR) as page pictures in a note,
+  import .pptx slides (text and pictures), turn a whole lecture into picture cards.
+- [ ] **2.0 beta 10: Pen and sketches**: sketch block (mouse, pen, touch; editable later), draw on pictures and PDF pages, shapes snap.
+- [ ] **2.0 beta 11: Organise a school year**: school terms (group subjects, archive last term), links map, tags page (rename/merge),
+  drag headings in the outline to reorder sections.
+- [ ] **2.0 beta 12: Study and share**: focus mode, weekly report, goals per subject, share a subject as a file classmates import
+  (builds on export as a code), export cards to Anki, print flashcards as cut-out sheets.
+- [ ] **2.0 beta 13: Polish**: first-run tour (builds on the beta 2 welcome), search in Settings, screen reader and high contrast,
+  visual refresh (icon, About, What's New).
 - [ ] **2.0 stable**: after the betas, release 2.0 with everything; update README features and the What's New notes.
 - [ ] Check by hand (never clicked, only off-screen): the Home picture block (file picker), note links/countdown dialogs,
   dragging Home cards with a real mouse, block handle drag in split view, Reset from the File menu.
